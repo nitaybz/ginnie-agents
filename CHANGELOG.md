@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **A resumed session uses the agent's current rules and skills** (`sessionPrompt` in `docker/prompt-skills.mjs`). The SDK records a plain-string system prompt on a session's first request and sends that record on every resume, so a rule changed while a conversation was open did not reach it. The entrypoint now turns that recording off. Sessions that already hold a record are covered too. Needs an image rebuild.
+- **A resumed session uses the agent's current rules and skills** (`sessionPrompt` in `docker/prompt-skills.mjs`). The SDK records a plain-string system prompt on a session's first request and sends that record, with its tool definitions, on every resume until compaction, so a rule changed while a conversation was open did not reach it. The entrypoint now turns that recording off. Sessions that already hold a record are covered too. Needs an image rebuild.
 
 ## [0.2.8] — 2026-05-10
 

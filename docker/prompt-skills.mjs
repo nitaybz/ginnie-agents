@@ -38,7 +38,8 @@ export function preloadSkills(names, readSkill) {
 // the session's first request and sends that record on every resume, ignoring
 // newer text: an open conversation would never see a changed rule or skill.
 // snapshot: false sends the text built for this run, also when the session
-// already holds a record. Unchanged text gives the same request as before.
+// already holds a record. The record also froze the tool definitions, so those
+// are current on a resume too. (The SDK would drop a record only at compaction.)
 export function sessionPrompt(text) {
 	return text === undefined ? undefined : { type: "custom", prompt: text, snapshot: false };
 }
