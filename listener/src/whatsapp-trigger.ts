@@ -396,7 +396,8 @@ export interface TriggerDeps {
 	allowSender: (s: WaSender) => boolean;
 	knownUsers: () => Record<string, WaKnownUser>;
 	// inboxDir: the run's mid-run inbox folder, when openInbox gave one.
-	dispatch: (prompt: string, chat: string, inboxDir?: string) => Promise<void>;
+	/** outside: the chat is with somebody outside the team (a conversation the agent started). */
+	dispatch: (prompt: string, chat: string, inboxDir: string | undefined, outside: boolean) => Promise<void>;
 	// A mid-run inbox for one run (midrun-inbox.ts). Absent, or undefined = new messages wait for the next run.
 	openInbox?: () => RunInbox | undefined;
 	fetchJson?: (url: string, token: string) => Promise<unknown>;
@@ -844,7 +845,7 @@ export class WhatsAppTrigger {
 			// From here on new messages go to this run (offerPending), also those that came since the batch was cut.
 			q.inbox = this.deps.openInbox?.();
 			q.given = 0;
-			const run = this.deps.dispatch(prompt, chat, q.inbox?.dir);
+			const run = this.deps.dispatch(prompt, chat, q.inbox?.dir, q.conversation);
 			void this.offerPending(chat);
 			await run;
 		} catch (err) {

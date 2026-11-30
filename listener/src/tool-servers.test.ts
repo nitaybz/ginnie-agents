@@ -137,14 +137,14 @@ describe("container env (token never in docker args)", () => {
 });
 
 describe("runner docker args", () => {
-	// Recorded from origin/main (b383c40) before this change, with the same
+	// Recorded from origin/main (b383c40) before this change (RUN_ORIGIN came later), with the same
 	// agent and environment as below. Tmp dir, repo root and container name
 	// are normalized.
 	const BASELINE = [
 		"run", "--rm", "--name", "<container>", "--memory", "1g", "--cpus", "2", "--pids-limit", "512",
 		"--network", "bridge", "--cap-drop=ALL", "--security-opt=no-new-privileges",
 		"-e", "TZ=UTC", "-e", "AGENT_MESSAGE=hello", "-e", "AGENT_NAME=base", "-e", "MAX_TURNS=7",
-		"-e", "ALLOWED_TOOLS=Read,Grep", "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "AGENT_MODEL=opus",
+		"-e", "ALLOWED_TOOLS=Read,Grep", "-e", "RUN_ORIGIN=slack", "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "AGENT_MODEL=opus",
 		"-v", "<agent>/sessions:/home/node/.claude",
 		"-v", "<agent>/PROMPT.md:/workspace/PROMPT.md:ro",
 		"-v", "<agent>/memory:/workspace/memory",
@@ -153,7 +153,7 @@ describe("runner docker args", () => {
 		"ginnie-agent",
 	];
 
-	async function dockerArgsFor(extra: Record<string, unknown>): Promise<string[]> {
+	async function dockerArgsFor(extra: Record<string, unknown>, origin = "slack", replay = false): Promise<string[]> {
 		const { spawnAttempt } = require("./runner");
 		const dir = mkdtempSync(path.join(tmpdir(), "tool-servers-"));
 		writeFileSync(path.join(dir, "PROMPT.md"), "# t");
@@ -169,7 +169,7 @@ describe("runner docker args", () => {
 		console.log = () => {};
 		try {
 			const agent = { name: "base", dir, maxTurns: 7, allowedTools: ["Read", "Grep"], model: "opus", ...extra };
-			await spawnAttempt(agent, "hello", undefined, "slack", { label: "A", envVar: "CLAUDE_CODE_OAUTH_TOKEN", value: "x" });
+			await spawnAttempt(agent, "hello", undefined, origin, { label: "A", envVar: "CLAUDE_CODE_OAUTH_TOKEN", value: "x" }, false, undefined, undefined, replay ? { replay } : undefined);
 		} finally {
 			console.log = log;
 			process.env.PATH = saved.PATH;
@@ -184,6 +184,18 @@ describe("runner docker args", () => {
 		const args = await dockerArgsFor({});
 		assert.deepEqual(args, BASELINE);
 		assert.ok(!args.some((a) => a.includes("AGENT_TOOL_SERVERS")));
+	});
+
+	test("the run says where it came from (docker/activity.mjs shares by it); a replay always says replay", async () => {
+		const said = async (origin: string, replay = false) => (await dockerArgsFor({}, origin, replay)).filter((a) => a.startsWith("RUN_ORIGIN="));
+		for (const origin of ["slack", "whatsapp", "studio", "conversation"]) assert.deepEqual(await said(origin), [`RUN_ORIGIN=${origin}`]);
+		assert.deepEqual(await said("slack", true), ["RUN_ORIGIN=replay"]);
+		assert.match("RUN_ORIGIN", require("./replay").RESERVED_ENV, "a replay's own env cannot change it");
+		// A WhatsApp chat with somebody outside the team: its own origin, the same way to answer.
+		const { deliveryInstruction } = require("./studio-delivery");
+		assert.deepEqual(await said("whatsapp-outside"), ["RUN_ORIGIN=whatsapp-outside"]);
+		assert.equal(deliveryInstruction("whatsapp-outside"), deliveryInstruction("whatsapp"));
+		assert.notEqual(deliveryInstruction("whatsapp"), "");
 	});
 
 	test("agent with tool_servers: one extra env, before the image, no token", async () => {

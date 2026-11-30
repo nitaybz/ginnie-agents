@@ -627,6 +627,8 @@ export function spawnAttempt(
 			"-e", `AGENT_NAME=${agent.name}`,
 			"-e", `MAX_TURNS=${agent.maxTurns}`,
 			"-e", `ALLOWED_TOOLS=${agent.allowedTools.join(",")}`,
+			// Which runs hear about each other (docker/activity.mjs). Never a replay or a customer conversation.
+			"-e", `RUN_ORIGIN=${extras?.replay ? "replay" : origin}`,
 		];
 
 		const deliveryText = deliveryInstruction(origin);

@@ -45,6 +45,10 @@ cat >> ./memory/episodes/$Q.md << EP
 EP
 ```
 
+**When you do something others will see or that cannot be undone** (send a message or mail, post,
+order, pay, refund, change another system): append its entry right after it, before your next step.
+Never save it for the end of the run: another run of yours may need it now.
+
 Tag observations you think might be patterns with `#pattern-candidate` — the nightly consolidation routine promotes them.
 
 **Never** write to `playbook.md` during a live session — that's the cron's job.

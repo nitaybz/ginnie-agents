@@ -11,7 +11,7 @@
  */
 
 /** Turn origins the framework currently knows how to name. Add here as new bridges appear. */
-export type DeliveryOrigin = "slack" | "studio" | "whatsapp" | "conversation" | string;
+export type DeliveryOrigin = "slack" | "studio" | "whatsapp" | "whatsapp-outside" | "conversation" | string;
 
 const STUDIO_INSTRUCTION =
 	"You were reached from Ginnie Studio, not from Slack, for this turn. " +
@@ -40,7 +40,8 @@ const CONVERSATION_INSTRUCTION =
  */
 export function deliveryInstruction(origin: DeliveryOrigin): string {
 	if (origin === "studio") return STUDIO_INSTRUCTION;
-	if (origin === "whatsapp") return WHATSAPP_INSTRUCTION;
+	// "whatsapp-outside": a chat with somebody outside the team (docker/activity.mjs tells them apart).
+	if (origin === "whatsapp" || origin === "whatsapp-outside") return WHATSAPP_INSTRUCTION;
 	if (origin === "conversation") return CONVERSATION_INSTRUCTION;
 	return "";
 }

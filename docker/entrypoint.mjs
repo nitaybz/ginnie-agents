@@ -52,6 +52,10 @@
  *                             (docker/midrun.mjs). Unset = one prompt, as before.
  *                             Also off for the run when the installed SDK or
  *                             the folder cannot support it (logged).
+ *   RUN_ORIGIN             - Where the run came from (slack, whatsapp, studio,
+ *                             whatsapp-outside, conversation, replay). Only slack, whatsapp and
+ *                             studio runs hear about each other
+ *                             (docker/activity.mjs); unset = none.
  *   TZ                     — Optional: container timezone (default: UTC)
  *   DELIVERY_INSTRUCTION   — Optional: extra system-prompt text appended after
  *                             PROMPT.md, telling the agent how to deliver its
@@ -66,6 +70,7 @@ import { createLimitTracker } from "./limit-detect.mjs";
 import { CONTINUE_AFTER_ERROR_MESSAGE, nextStep } from "./run-policy.mjs";
 import { toolServerOptions } from "./tool-servers.mjs";
 import { closeInbox, createFeed, feedSupport, lingerMsFor } from "./midrun.mjs";
+import { createActivity, hookSettings, secretValues, sharesActivity } from "./activity.mjs";
 const require = createRequire("/app/");
 const { query } = require("@anthropic-ai/claude-agent-sdk");
 import { readFileSync, existsSync } from "fs";
@@ -235,6 +240,9 @@ if (existsSync(soulPath)) {
 }
 
 if (existsSync(memorySkillPath)) parts.push(readFileSync(memorySkillPath, "utf-8"));
+// How to use what the agent's other runs did: only for the runs that are told (docker/activity.mjs).
+const otherRunsPath = "/workspace/.framework/skills/memory-curation/other-runs.md";
+if (sharesActivity(process.env.RUN_ORIGIN) && existsSync(otherRunsPath)) parts.push(readFileSync(otherRunsPath, "utf-8"));
 if (existsSync(routinesSkillPath)) parts.push(readFileSync(routinesSkillPath, "utf-8"));
 const bottomLine = bottomLineSkill(
 	existsSync(bottomLineSkillPath) ? readFileSync(bottomLineSkillPath, "utf-8") : null,
@@ -323,6 +331,28 @@ if (midrunDir) {
 const lingerMs = lingerMsFor(process.env.MIDRUN_LINGER_MS, !!midrunDir);
 if (lingerMs) console.error(`[${agentName}] Open-run wait: ${Math.round(lingerMs / 1000)} s after each answer`);
 
+// What this run does, told to the agent's other runs (docker/activity.mjs).
+let knownCredentials = {};
+try {
+	knownCredentials = JSON.parse(readFileSync("/workspace/credentials.json", "utf-8"));
+} catch { /* none, or not readable */ }
+const activity = createActivity({
+	dir: `${process.env.HOME || "/home/node"}/.claude/activity`,
+	origin: process.env.RUN_ORIGIN,
+	message,
+	resumed: resumeId,
+	secrets: secretValues(knownCredentials, process.env),
+});
+const activitySettings = await hookSettings(activity);
+if (!activitySettings) console.error(`[${agentName}] The activity record is off for this run: its hook server did not start`);
+activity.start();
+let lastOk = false;
+let usedTools = false;
+process.on("exit", () => {
+	activity.end(lastOk);
+	if (usedTools && activitySettings && !activity.heardSteps) console.error(`[${agentName}] The activity record has none of this run's steps: its hooks never ran (settings can turn hooks off)`);
+});
+
 // replaysRequest: this try sends the original request to a session that does
 // not hold the previous try's history, so mid-run messages that try had
 // already seen are handed over again.
@@ -348,6 +378,7 @@ async function runSession(resumeSessionId, prompt, replaysRequest) {
 				persistSession: true,
 				model: process.env.AGENT_MODEL || undefined,
 				effort: process.env.AGENT_EFFORT || undefined,
+				...(activitySettings ? { settings: activitySettings } : {}),
 				...(mcpServers ? { mcpServers } : {}),
 				// Have the program confirm each streamed message it took (isReplay).
 				...(feed ? { extraArgs: { "replay-user-messages": null } } : {}),
@@ -363,8 +394,15 @@ async function runSession(resumeSessionId, prompt, replaysRequest) {
 			}
 
 			tracker.observe(msg);
+			if (msg.type === "assistant") {
+				for (const b of msg.message?.content || []) {
+					if (b.type === "text") activity.say(b.text);
+					if (b.type === "tool_use") usedTools = true;
+				}
+			}
 
 			if (msg.type === "result") {
+				lastOk = !msg.is_error;
 				const output = {
 					session_id: sessionId || msg.session_id,
 					result: msg.result || "",
@@ -395,6 +433,7 @@ while (true) {
 		await runSession(sessionArg, prompt, !strictResume);
 		break;
 	} catch (err) {
+		lastOk = false;
 		const msg = String(err);
 
 		// Usage limit -> never retry here (it will not clear in seconds). The

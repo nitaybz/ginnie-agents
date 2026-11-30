@@ -30,7 +30,7 @@ export async function pinnedSdk(): Promise<any> {
 }
 
 /** What the fake model answers to one request of the main conversation. */
-export type Reply = ({ text: string } | { bash: string }) & { /** Answer only after this long (a model that takes its time). */ delayMs?: number };
+export type Reply = ({ text: string } | { bash: string; /** Run it in the background. */ background?: boolean }) & { /** Answer only after this long (a model that takes its time). */ delayMs?: number };
 export interface ModelRequest {
 	/** Everything the model was told so far (user text, tool results, mid-turn messages), joined. */
 	userText: string;
@@ -75,7 +75,7 @@ export async function fakeModelApi(script: (req: ModelRequest) => Reply): Promis
 			const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 			const block = "text" in reply
 				? { type: "text", text: reply.text }
-				: { type: "tool_use", id: `toolu_${Math.random().toString(36).slice(2)}`, name: "Bash", input: { command: reply.bash } };
+				: { type: "tool_use", id: `toolu_${Math.random().toString(36).slice(2)}`, name: "Bash", input: { command: reply.bash, ...(reply.background ? { run_in_background: true } : {}) } };
 			const stop = "text" in reply ? "end_turn" : "tool_use";
 			const usage = { input_tokens: 10, output_tokens: 5 };
 			if (!parsed.stream) {

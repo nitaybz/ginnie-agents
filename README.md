@@ -97,6 +97,8 @@ agents/<name>/memory/
 - **`playbook.md`** is for patterns the agent has learned and a nightly consolidation routine has settled. *"When CTR drops 20%+ for 3+ days, check device-mix shift before increasing budget."* Always loaded, capped at 300 lines, only the consolidation routine writes here.
 - **`episodes/`** is the journal. Append-only, quarterly-rotated, NOT loaded into the system prompt. Every meaningful exchange goes here. The agent uses `grep` to pull exactly the past it needs when you ask "what did we conclude about X last month?"
 
+An agent can have several runs at once, and the journal is written by the agent itself, so the framework also keeps an **activity record** that does not depend on it: every step of every run, written as it happens (`agents/<name>/sessions/activity/`, private, gitignored). While a run works it is told, in a few lines, what the agent's other runs just did, so it knows what is already done. It only informs, it never blocks a step. Conversations with customers are kept out of it (see ARCHITECTURE.md).
+
 There's no "load my recent memory" tool, by design. Such a tool always loads either too much (bloated context) or too little (missed history). Letting the agent grep means it pulls exactly what's relevant to the question.
 
 Three protections keep memory from rotting: `merge=union` on memory files in `.gitattributes` (any merge keeps both sides' lines); a `commit-msg` git hook that rejects commits exceeding the caps or shrinking an episode file; and the Watcher daemon that DMs you when a memory file approaches its cap, so you fix it before the hook bites.

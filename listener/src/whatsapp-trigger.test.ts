@@ -263,7 +263,7 @@ describe("whatsapp skill and wiring", () => {
 		assert.ok(read("listener/src/runner.ts").includes("whatsappDockerArgs(agent.whatsapp)"));
 		const idx = read("listener/src/index.ts");
 		assert.ok(idx.includes("new WhatsAppTrigger("));
-		assert.ok(idx.includes('runAgent(agent, prompt, "whatsapp", inboxDir)'));
+		assert.ok(idx.includes('runAgent(agent, prompt, outside ? "whatsapp-outside" : "whatsapp", inboxDir)'));
 	});
 
 	test("a WhatsApp turn is told not to answer in Slack", async () => {
@@ -392,6 +392,7 @@ describe("customer conversations", () => {
 		const dir = opts.dir || mkdtempSync(path.join(tmpdir(), "wa-conv-"));
 		const timers: { fn: () => void; ms: number }[] = [];
 		const runs: string[] = [];
+		const outsides: Array<[string, boolean]> = [];
 		const logs: string[] = [];
 		const urls: string[] = [];
 		let c = 0;
@@ -415,7 +416,7 @@ describe("customer conversations", () => {
 				}
 				return [];
 			},
-			dispatch: async (prompt) => { runs.push(prompt); },
+			dispatch: async (prompt, chat, _inbox, outside) => { runs.push(prompt); outsides.push([chat, outside]); },
 			setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
 			log: (l) => logs.push(l),
 		});
@@ -424,7 +425,7 @@ describe("customer conversations", () => {
 			for (const x of due) x.fn();
 			await new Promise((r) => setImmediate(r));
 		};
-		return { t, dir, runs, logs, urls, timers, fire };
+		return { t, dir, runs, logs, urls, timers, fire, outsides };
 	}
 
 	const mine = (id: string, ts: number) => ({ id, chat_jid: PEER, ts, content: "Hi, Adam from Ginnie", is_from_me: true, sender_phone: null } as WaMessage);
@@ -445,6 +446,7 @@ describe("customer conversations", () => {
 		await h.t.pollOnce();
 		await h.fire();
 		assert.equal(h.runs.length, 1);
+		assert.deepEqual(h.outsides, [[PEER, true]], "and kept apart from the team's runs");
 		assert.match(h.runs[0], /msg_id: r1/);
 		assert.match(h.runs[0], /role: customer/);
 		assert.match(h.runs[0], /conversation you started/i);
@@ -790,7 +792,7 @@ describe("messages that arrive while the agent works", () => {
 	test("the listener gives WhatsApp runs an inbox, unless the agent turned mid-run messages off", () => {
 		const idx = readFileSync(path.join(__dirname, "..", "src", "index.ts"), "utf8");
 		assert.match(idx, /openInbox: agent\.midrunMessages !== false/);
-		assert.match(idx, /runAgent\(agent, prompt, "whatsapp", inboxDir\)/);
+		assert.match(idx, /runAgent\(agent, prompt, outside \? "whatsapp-outside" : "whatsapp", inboxDir\)/);
 	});
 });
 

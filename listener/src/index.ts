@@ -730,9 +730,9 @@ function startWhatsAppTriggers(): void {
 			openInbox: agent.midrunMessages !== false
 				? () => openMidRunInbox<WakeItem[]>(MIDRUN_ROOT, agent.name, (line) => console.warn(line))
 				: undefined,
-			dispatch: async (prompt, chat, inboxDir) => {
+			dispatch: async (prompt, chat, inboxDir, outside) => {
 				console.log(`[${agent.name}] whatsapp wake for ${chat}`);
-				const r = await runAgent(agent, prompt, "whatsapp", inboxDir);
+				const r = await runAgent(agent, prompt, outside ? "whatsapp-outside" : "whatsapp", inboxDir);
 				if (r.isError) console.error(`[${agent.name}] whatsapp-woken run failed${r.limitHit ? " (usage limit)" : ""}`);
 			},
 		});
