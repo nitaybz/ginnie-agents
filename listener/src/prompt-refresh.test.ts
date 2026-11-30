@@ -102,7 +102,7 @@ describe("the system prompt of a resumed session", () => {
 		});
 		const start = async (message: string, resume?: string) => {
 			const env: NodeJS.ProcessEnv = {
-				PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
+				PATH: process.env.PATH, HOME: home, TMPDIR: home, CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
 				ANTHROPIC_BASE_URL: api.url, ANTHROPIC_API_KEY: "test-key",
 				DISABLE_TELEMETRY: "1", DISABLE_AUTOUPDATER: "1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
 				AGENT_NAME: "test", AGENT_MESSAGE: message, MAX_TURNS: "5", ALLOWED_TOOLS: "Bash", PRELOAD_SKILLS: "demo",
