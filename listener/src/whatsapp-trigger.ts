@@ -799,7 +799,8 @@ export class WhatsAppTrigger {
 			left = inbox.finish();
 		} catch (err) {
 			// The folder could not be removed; what the run got is still known.
-			const seen = new Set(inbox.seen());
+			let seen = new Set<WakeItem[]>();
+			try { seen = new Set(inbox.seen()); } catch { /* not readable either: run them again rather than lose them */ }
 			left = q.handed.map((h) => h.items).filter((items) => !seen.has(items));
 			this.log(`[${this.deps.agentName}] whatsapp: closing the run's inbox failed: ${err instanceof Error ? err.message : String(err)}`);
 		}
@@ -823,6 +824,12 @@ export class WhatsAppTrigger {
 		try {
 			await this.transcribeBatch(q.pending.slice());
 		} catch { /* transcribeBatch never throws; belt and braces */ }
+		if (q.waited) {
+			// The agent may have written since the last poll (a question, say), and the prompt must show it.
+			// Also while still saved as pending: a restart during a slow read loses nothing.
+			q.waited = false;
+			await this.refreshHistory(chat);
+		}
 		const batch = q.pending.splice(0);
 		const skipped = q.skipped;
 		q.skipped = false;
@@ -830,11 +837,6 @@ export class WhatsAppTrigger {
 		this.persistPending();
 		try {
 			await this.transcribeBatch(batch); // anything that arrived meanwhile
-			if (q.waited) {
-				// The agent may have written since the last poll (a question, say), and the prompt must show it.
-				q.waited = false;
-				await this.refreshHistory(chat);
-			}
 			const prompt = buildWakePrompt({
 				cfg: this.deps.cfg, chat, batch, history: q.history, users: this.deps.knownUsers(), skipped,
 				conversation: q.conversation, transcripts: this.transcripts,

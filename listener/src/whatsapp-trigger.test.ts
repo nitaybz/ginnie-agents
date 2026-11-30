@@ -582,7 +582,7 @@ describe("all-time conversations and presence", () => {
 
 // Nitay 2026-11-30: he wrote to Adam while Adam worked, and the message waited until the run ended.
 describe("messages that arrive while the agent works", () => {
-	function live(opts: { transcribe?: (m: WaMessage) => Promise<string | null>; noInbox?: boolean; presence?: boolean; dir?: string; brokenFinish?: boolean } = {}) {
+	function live(opts: { transcribe?: (m: WaMessage) => Promise<string | null>; noInbox?: boolean; presence?: boolean; dir?: string; brokenFinish?: boolean | "all" } = {}) {
 		const dir = opts.dir || mkdtempSync(path.join(tmpdir(), "wa-midrun-"));
 		const pendingFile = path.join(dir, "pending.json");
 		const root = path.join(dir, "midrun");
@@ -590,19 +590,20 @@ describe("messages that arrive while the agent works", () => {
 		const runs: { prompt: string; dir?: string }[] = [];
 		const posts: { url: string; body: any }[] = [];
 		const ends: (() => void)[] = [];
-		const st = { rows: [msg("a", 10)] as WaMessage[] };
+		const st = { rows: [msg("a", 10)] as WaMessage[], slow: null as Promise<void> | null };
 		const t = new WhatsAppTrigger({
 			agentName: "office", cfg: { ...cfg, presence: !!opts.presence }, token: "tok",
 			cursorFile: path.join(dir, "cursors.json"), pendingFile,
 			knownUsers: () => users, allowSender: (x: WaSender) => x.known,
-			fetchJson: async () => st.rows,
+			fetchJson: async () => { if (st.slow) await st.slow; return st.rows; },
 			postJson: async (url, _tok, body) => { posts.push({ url, body }); return {}; },
 			setRepeat: () => () => {},
 			openInbox: opts.noInbox ? undefined : () => {
 				const inbox = openMidRunInbox<any>(root, "office");
 				if (inbox && opts.brokenFinish) {
 					const finish = inbox.finish.bind(inbox);
-					inbox.finish = () => { finish(); throw new Error("EACCES"); };
+					inbox.finish = () => { if (opts.brokenFinish !== "all") finish(); throw new Error("EACCES"); };
+					if (opts.brokenFinish === "all") inbox.seen = () => { throw new Error("EACCES"); };
 				}
 				return inbox;
 			},
@@ -697,6 +698,31 @@ describe("messages that arrive while the agent works", () => {
 		const fresh = h.runs[1].prompt.split("\nNew:\n")[1];
 		assert.match(fresh, /not yet/);
 		assert.doesNotMatch(fresh, /got it/);
+	});
+
+	test("an inbox that cannot be read at the end never leaves the chat stuck", async () => {
+		const h = live({ brokenFinish: "all" });
+		await h.start();
+		await h.arrive(msg("c", 30, { content: "not lost" }));
+		await h.end();
+		await h.fire();
+		assert.equal(h.runs.length, 2);
+		assert.match(h.runs[1].prompt, /not lost/);
+	});
+
+	test("a restart while the chat is read again loses nothing", async () => {
+		const h = live({ noInbox: true });
+		await h.start();
+		await h.arrive(msg("c", 30, { content: "waiting" }));
+		await h.end();
+		let go: () => void = () => {};
+		h.st.slow = new Promise<void>((r) => { go = r; });
+		await h.fire();
+		assert.deepEqual(h.saved(), ["c"], "still saved while the chat is being read");
+		assert.equal(h.runs.length, 1);
+		go();
+		await h.tick();
+		assert.equal(h.runs.length, 2);
 	});
 
 	test("a message that waited is judged by the chat as it is when its run starts", async () => {
