@@ -31,7 +31,7 @@ import { startButtonSweep } from "./button-sweep";
 import { FORM_CALLBACK, FormDrafts, FormStore, defaultFormStateFile, formAnswerers, handleFormInteraction, handleFormSubmit, isFormInteraction, replayPendingAnswers, type FormDeps } from "./agent-forms";
 import { startStudioBridge, DEFAULT_STUDIO_BRIDGE_PORT } from "./studio-bridge";
 import { listenerConversationRuns } from "./conversation-runs";
-import { WHATSAPP_CURSORS_FILE, WhatsAppTrigger, fetchMedia, mediaUrl } from "./whatsapp-trigger";
+import { WHATSAPP_CURSORS_FILE, WhatsAppTrigger, fetchMedia, mediaUrl, type WakeItem } from "./whatsapp-trigger";
 import { transcribeBuffer, whisperReady } from "./transcribe";
 import { getKnownUsersFor } from "./users";
 import { AGENT_TURNS_FILE, AgentTurns, BotEventSeen } from "./bot-allow";
@@ -726,9 +726,13 @@ function startWhatsAppTriggers(): void {
 			transcribe: whisperReady()
 				? async (m) => transcribeBuffer(await fetchMedia(mediaUrl(cfg, m), agent.whatsappToken || "", cfg.localAddress), { language: "he" })
 				: undefined,
-			dispatch: async (prompt, chat) => {
+			// New messages in the chat reach the working run between its steps, as in Slack (Nitay 2026-11-30).
+			openInbox: agent.midrunMessages !== false
+				? () => openMidRunInbox<WakeItem[]>(MIDRUN_ROOT, agent.name, (line) => console.warn(line))
+				: undefined,
+			dispatch: async (prompt, chat, inboxDir) => {
 				console.log(`[${agent.name}] whatsapp wake for ${chat}`);
-				const r = await runAgent(agent, prompt, "whatsapp");
+				const r = await runAgent(agent, prompt, "whatsapp", inboxDir);
 				if (r.isError) console.error(`[${agent.name}] whatsapp-woken run failed${r.limitHit ? " (usage limit)" : ""}`);
 			},
 		});

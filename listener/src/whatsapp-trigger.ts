@@ -52,16 +52,21 @@
  *  - each message is handed to a run at most once: the cursor advances before
  *    the run (data/whatsapp-cursors.json) and messages waiting for their run
  *    are kept in data/whatsapp-pending.json, so a listener restart delivers
- *    them later; a run that already started is never replayed;
+ *    them later; a run that already started is never replayed. A message given
+ *    to a working run stays saved until that run got it;
  *  - more new messages than one page (50) since the last check: one wake that
  *    says older messages were skipped (never silent);
- *  - one run per chat at a time; messages arriving in the debounce window or
- *    during a run are batched into the next run;
+ *  - one run per chat at a time; messages arriving in the debounce window are
+ *    batched. A message arriving during a run reaches that run between its
+ *    steps (midrun-inbox.ts); what the run does not take starts the next one;
+ *  - a message sent before the agent's own later message says so in the prompt:
+ *    it is not an answer to it;
  *  - senders are resolved by phone from known-users ("whatsapp" field); an
  *    unknown sender does not wake a write-capable agent unless
  *    allow_unverified_senders is set (same rule as Slack).
  */
 
+import type { MidRunInbox } from "./midrun-inbox";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { request as httpRequest } from "http";
 import { request as httpsRequest } from "https";
@@ -262,7 +267,32 @@ function clock(m: WaMessage, tz: string): string {
 	});
 }
 
-/** The message a WhatsApp wake starts the agent with. */
+function clockSeconds(m: WaMessage, tz: string): string {
+	return new Date((m.ts as number) * 1000).toLocaleTimeString("en-GB", { timeZone: tz });
+}
+
+/**
+ * Nitay 2026-11-30: a message that waited while the agent worked was read after the agent had asked
+ * a question, and was taken as the yes to it. Says so when the agent wrote after the message was sent.
+ */
+function sentBeforeNote(m: WaMessage, history: WaMessage[], tz: string): string {
+	if (typeof m.ts !== "number") return "";
+	const later = history
+		.filter((h) => (h.is_from_me === true || h.is_from_me === 1) && h.media_type !== "reaction" && typeof h.ts === "number" && h.ts > (m.ts as number))
+		.sort(byTime);
+	if (!later.length) return "";
+	const which = later.slice(-5).map((h) => `${h.id} (${clockSeconds(h, tz)})`).join(", ");
+	return later.length === 1
+		? `Note: sent at ${clockSeconds(m, tz)}, before your later message ${which}. It is not an answer to it and approves nothing in it.`
+		: `Note: sent at ${clockSeconds(m, tz)}, before your later messages ${which}. It is not an answer to them and approves nothing in them.`;
+}
+
+export const WHATSAPP_MIDRUN_NOTE =
+	"This WhatsApp message arrived while you were working. Take it into account now: it may change or stop what you are doing. " +
+	"If it needs an answer, answer it in its chat before you go on with long work. Check when it was sent: a message " +
+	"sent before your question is never its answer.";
+
+/** The message a WhatsApp wake starts the agent with, or (midRun) the one handed to a working run. */
 export function buildWakePrompt(opts: {
 	cfg: WhatsAppConfig;
 	chat: string;
@@ -276,6 +306,8 @@ export function buildWakePrompt(opts: {
 	conversation?: boolean;
 	// Voice-note transcripts by message id (wa-voice).
 	transcripts?: Transcripts;
+	// For a run that is already working on this chat: no history, and when each message was sent.
+	midRun?: boolean;
 }): string {
 	const tz = opts.tz || process.env.TZ || "UTC";
 	const batchIds = new Set(opts.batch.map((b) => b.message.id));
@@ -283,7 +315,7 @@ export function buildWakePrompt(opts: {
 		.filter((m) => !batchIds.has(m.id) && m.media_type !== "reaction")
 		.sort(byTime)
 		.slice(-opts.cfg.contextMessages);
-	const lines: string[] = [];
+	const lines: string[] = opts.midRun ? [WHATSAPP_MIDRUN_NOTE, ""] : [];
 	lines.push(`WhatsApp (account: ${opts.cfg.accountId}, chat: ${opts.chat}): ${opts.batch.length} new message${opts.batch.length === 1 ? "" : "s"}.`);
 	if (opts.skipped) {
 		lines.push(
@@ -291,7 +323,7 @@ export function buildWakePrompt(opts: {
 			"here. Read the chat through the gateway if they may matter.",
 		);
 	}
-	if (earlier.length) {
+	if (earlier.length && !opts.midRun) {
 		lines.push("", "Recent messages in this chat, oldest first, for context. \"(You)\" = sent by this account:");
 		for (const m of earlier) {
 			const mine = m.is_from_me === true || m.is_from_me === 1;
@@ -313,7 +345,11 @@ export function buildWakePrompt(opts: {
 	lines.push("", "New:");
 	opts.batch.forEach((b, i) => {
 		if (i) lines.push("", "---");
-		lines.push(formatWhatsAppSenderLine(b.sender, b.message), messageText(b.message, opts.transcripts));
+		lines.push(formatWhatsAppSenderLine(b.sender, b.message));
+		const before = sentBeforeNote(b.message, opts.history, tz);
+		if (before) lines.push(before);
+		else if (opts.midRun && typeof b.message.ts === "number") lines.push(`Sent at ${clockSeconds(b.message, tz)}.`);
+		lines.push(messageText(b.message, opts.transcripts));
 	});
 	lines.push(
 		"",
@@ -354,7 +390,10 @@ export interface TriggerDeps {
 	// Whether a sender may wake this agent (unknown senders for write agents: no).
 	allowSender: (s: WaSender) => boolean;
 	knownUsers: () => Record<string, WaKnownUser>;
-	dispatch: (prompt: string, chat: string) => Promise<void>;
+	// inboxDir: the run's mid-run inbox folder, when openInbox gave one.
+	dispatch: (prompt: string, chat: string, inboxDir?: string) => Promise<void>;
+	// A mid-run inbox for one run (midrun-inbox.ts). Absent, or undefined = new messages wait for the next run.
+	openInbox?: () => RunInbox | undefined;
 	fetchJson?: (url: string, token: string) => Promise<unknown>;
 	// POST JSON (read receipts, typing); default: fetch with a short timeout.
 	postJson?: (url: string, token: string, body: Record<string, unknown>) => Promise<unknown>;
@@ -471,12 +510,19 @@ export function mediaUrl(cfg: WhatsAppConfig, m: WaMessage): string {
 	return `${cfg.apiUrl}/v1/media?${q.toString()}`;
 }
 
-interface WakeItem {
+export interface WakeItem {
 	message: WaMessage;
 	sender: WaSender;
 }
 
+/** What the trigger needs of a run's mid-run inbox; one entry is one batch of messages. */
+export type RunInbox = Pick<MidRunInbox<WakeItem[]>, "dir" | "offer" | "seen" | "finish">;
+
 interface ChatQueue {
+	// The working run's inbox, and the batches given to it that it has not got yet.
+	inbox?: RunInbox;
+	handed: WakeItem[][];
+	offering: boolean;
 	pending: WakeItem[];
 	skipped: boolean;
 	history: WaMessage[];
@@ -606,6 +652,7 @@ export class WhatsAppTrigger {
 			if (conv) q.conversation = true;
 			if (wake.length || skipped) this.enqueue(chat, wake, skipped);
 		}
+		this.forgetSeen();
 		if (ok && this.failures) {
 			this.log(`[${this.deps.agentName}] whatsapp poll recovered after ${this.failures} failures`);
 			this.failures = 0;
@@ -615,7 +662,7 @@ export class WhatsAppTrigger {
 	private queue(chat: string): ChatQueue {
 		let q = this.queues.get(chat);
 		if (!q) {
-			q = { pending: [], skipped: false, history: [], timer: null, active: false, conversation: false };
+			q = { handed: [], offering: false, pending: [], skipped: false, history: [], timer: null, active: false, conversation: false };
 			this.queues.set(chat, q);
 		}
 		return q;
@@ -626,12 +673,87 @@ export class WhatsAppTrigger {
 		q.pending.push(...items);
 		q.skipped = q.skipped || skipped;
 		this.persistPending();
-		this.log(`[${this.deps.agentName}] whatsapp: ${items.length} new message(s) in ${chat}${q.active ? " (run in progress, queued)" : ""}`);
-		if (q.active || q.timer) return;
+		this.log(`[${this.deps.agentName}] whatsapp: ${items.length} new message(s) in ${chat}${q.active ? (q.inbox ? " (run in progress)" : " (run in progress, queued)") : ""}`);
+		if (q.active) {
+			void this.offerPending(chat);
+			return;
+		}
+		if (q.timer) return;
 		q.timer = this.setTimer(() => {
 			q.timer = null;
 			void this.flush(chat);
 		}, this.deps.cfg.debounceSeconds * 1000);
+	}
+
+	/**
+	 * Give the working run what is waiting for its chat, in order, voice notes as text. What it cannot take
+	 * stays pending for the next run. A batch leaves pending only once it is in the inbox, and is still
+	 * saved as pending until the run got it, so a restart never loses it.
+	 */
+	private async offerPending(chat: string): Promise<void> {
+		const q = this.queue(chat);
+		if (q.offering) return; // that loop takes the new messages too
+		q.offering = true;
+		try {
+			// A note about skipped messages starts a run of its own.
+			while (q.inbox && q.pending.length && !q.skipped) {
+				const inbox = q.inbox;
+				const batch = q.pending.slice();
+				await this.transcribeBatch(batch);
+				if (q.inbox !== inbox) continue; // that run ended meanwhile
+				const text = buildWakePrompt({
+					cfg: this.deps.cfg, chat, batch, history: q.history, users: this.deps.knownUsers(),
+					conversation: q.conversation, transcripts: this.transcripts, midRun: true,
+				});
+				if (!inbox.offer(batch, text)) return;
+				q.pending.splice(0, batch.length);
+				q.handed.push(batch);
+				this.persistPending();
+				if (this.deps.cfg.presence) this.signal("/v1/read", { chat_jid: chat, message_ids: batch.map((b) => b.message.id).slice(-100) });
+				this.log(`[${this.deps.agentName}] whatsapp: ${batch.length} message(s) in ${chat} given to the working run`);
+			}
+		} catch (err) {
+			this.log(`[${this.deps.agentName}] whatsapp: could not give a message to the working run, it waits: ${err instanceof Error ? err.message : String(err)}`);
+		} finally {
+			q.offering = false;
+		}
+	}
+
+	/** Batches the working runs got by now are done: no longer saved as pending. */
+	private forgetSeen(): void {
+		let changed = false;
+		for (const q of this.queues.values()) {
+			if (!q.inbox || !q.handed.length) continue;
+			try {
+				const seen = new Set(q.inbox.seen());
+				const left = q.handed.filter((b) => !seen.has(b));
+				if (left.length !== q.handed.length) {
+					q.handed = left;
+					changed = true;
+				}
+			} catch { /* looked at again on the next poll */ }
+		}
+		if (changed) this.persistPending();
+	}
+
+	/** The run is over: what it did not get is first in line for the next one. */
+	private closeRunInbox(chat: string): void {
+		const q = this.queue(chat);
+		const inbox = q.inbox;
+		if (!inbox) return;
+		q.inbox = undefined;
+		let left = q.handed;
+		try {
+			left = inbox.finish();
+		} catch (err) {
+			this.log(`[${this.deps.agentName}] whatsapp: closing the run's inbox failed: ${err instanceof Error ? err.message : String(err)}`);
+		}
+		q.handed = [];
+		if (left.length) {
+			q.pending.unshift(...left.flat());
+			this.log(`[${this.deps.agentName}] whatsapp: ${left.flat().length} message(s) in ${chat} not taken by the run, queued for the next one`);
+		}
+		this.persistPending();
 	}
 
 	/** Run the agent once for everything pending in this chat. */
@@ -656,10 +778,15 @@ export class WhatsAppTrigger {
 				cfg: this.deps.cfg, chat, batch, history: q.history, users: this.deps.knownUsers(), skipped,
 				conversation: q.conversation, transcripts: this.transcripts,
 			});
-			await this.deps.dispatch(prompt, chat);
+			// From here on new messages go to this run (offerPending), also those that came since the batch was cut.
+			q.inbox = this.deps.openInbox?.();
+			const run = this.deps.dispatch(prompt, chat, q.inbox?.dir);
+			void this.offerPending(chat);
+			await run;
 		} catch (err) {
 			this.log(`[${this.deps.agentName}] whatsapp wake failed: ${err instanceof Error ? err.message : String(err)}`);
 		} finally {
+			this.closeRunInbox(chat);
 			q.active = false;
 			stopPresence();
 		}
@@ -720,9 +847,9 @@ export class WhatsAppTrigger {
 		}
 		for (const k of Object.keys(all)) if (k.startsWith(prefix)) delete all[k];
 		for (const [chat, q] of this.queues) {
-			if (q.pending.length || q.skipped) {
+			if (q.pending.length || q.handed.length || q.skipped) {
 				all[this.key(chat)] = {
-					items: q.pending, skipped: q.skipped, history: q.history.slice(0, this.deps.cfg.contextMessages + 10),
+					items: [...q.handed.flat(), ...q.pending], skipped: q.skipped, history: q.history.slice(0, this.deps.cfg.contextMessages + 10),
 					...(q.conversation ? { conversation: true } : {}),
 				};
 			}
