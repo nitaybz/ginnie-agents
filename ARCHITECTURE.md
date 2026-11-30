@@ -73,6 +73,8 @@ When the runner spawns an agent container, the entrypoint composes the system pr
 6. **`memory/rules.md`** — always-loaded user-stated rules (≤200 lines, hard cap).
 7. **`memory/playbook.md`** — always-loaded settled patterns (≤300 lines, hard cap).
 
+The prompt is built again for every run and also applies to a resumed session, so a changed rule or skill reaches an open conversation on its next run. A run that is already open keeps the prompt it started with. This needs `snapshot: false` (`sessionPrompt` in `docker/prompt-skills.mjs`): by default the SDK keeps sending the prompt recorded on the session's first request.
+
 Episodes (`memory/episodes/YYYY-Qn.md`) are NOT injected — agents grep them on demand. This keeps the system prompt bounded regardless of how long the agent has been running.
 
 ## Memory model (three tiers + git enforcement)

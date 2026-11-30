@@ -61,7 +61,7 @@
  */
 
 import { createRequire } from "module";
-import { bottomLineSkill, preloadSkills, whatsappSkill } from "./prompt-skills.mjs";
+import { bottomLineSkill, preloadSkills, whatsappSkill, sessionPrompt } from "./prompt-skills.mjs";
 import { createLimitTracker } from "./limit-detect.mjs";
 import { CONTINUE_AFTER_ERROR_MESSAGE, nextStep } from "./run-policy.mjs";
 import { toolServerOptions } from "./tool-servers.mjs";
@@ -338,7 +338,7 @@ async function runSession(resumeSessionId, prompt, replaysRequest) {
 		for await (const msg of query({
 			prompt: feed ? feed.input : prompt,
 			options: {
-				systemPrompt,
+				systemPrompt: sessionPrompt(systemPrompt),
 				allowedTools,
 				permissionMode: "bypassPermissions",
 				allowDangerouslySkipPermissions: true,

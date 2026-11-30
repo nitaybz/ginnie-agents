@@ -33,3 +33,12 @@ export function preloadSkills(names, readSkill) {
 	}
 	return parts.length ? parts.join("\n\n---\n\n") : null;
 }
+
+// The query's systemPrompt option. Given a plain string, the SDK records it on
+// the session's first request and sends that record on every resume, ignoring
+// newer text: an open conversation would never see a changed rule or skill.
+// snapshot: false sends the text built for this run, also when the session
+// already holds a record. Unchanged text gives the same request as before.
+export function sessionPrompt(text) {
+	return text === undefined ? undefined : { type: "custom", prompt: text, snapshot: false };
+}

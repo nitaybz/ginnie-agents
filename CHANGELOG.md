@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The sender check now refuses `role: bot` for every agent** (`listener/src/inbound-gate.ts`, shared by the `app_mention` and `message` handlers). This includes read-only agents and agents with `allow_unverified_senders`. A bot reaches an agent only through the allow list. Previously other workspace bots passed as `role: bot`. Edited messages (`message_changed`) and other subtypes never wake an agent.
 
+### Fixed
+
+- **A resumed session uses the agent's current rules and skills** (`sessionPrompt` in `docker/prompt-skills.mjs`). The SDK records a plain-string system prompt on a session's first request and sends that record on every resume, so a rule changed while a conversation was open did not reach it. The entrypoint now turns that recording off. Sessions that already hold a record are covered too. Needs an image rebuild.
+
 ## [0.2.8] — 2026-05-10
 
 Generic per-agent `data/` directory and Block Kit hygiene rules. Two changes hauled out of an EA-style agent build, both useful framework-wide.

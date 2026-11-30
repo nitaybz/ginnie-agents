@@ -16,6 +16,8 @@ const repoRoot = path.join(__dirname, "..", "..");
 const esmImport = new Function("s", "return import(s)") as (s: string) => Promise<any>;
 export const SDK_DIR = path.join(repoRoot, "docker", "node_modules", "@anthropic-ai", "claude-agent-sdk");
 
+/** The container's own system-prompt helpers. */
+export const containerPrompt = () => esmImport(pathToFileURL(path.join(repoRoot, "docker", "prompt-skills.mjs")).href);
 export const containerMidrun = () => esmImport(pathToFileURL(path.join(repoRoot, "docker", "midrun.mjs")).href);
 
 /** The SDK the image will get: fails loudly when docker/ is not installed or is another version. */
@@ -34,6 +36,8 @@ export interface ModelRequest {
 	userText: string;
 	/** Tool results in the conversation so far. */
 	toolResults: number;
+	/** The system prompt this request was sent with, as JSON text. */
+	system: string;
 	/** 1 for the first request of the main conversation, 2 for the next, ... */
 	call: number;
 }
@@ -63,7 +67,7 @@ export async function fakeModelApi(script: (req: ModelRequest) => Reply): Promis
 						if (b.type === "tool_result") { toolResults++; parts.push(JSON.stringify(b.content)); }
 					}
 				}
-				reply = script({ userText: parts.join("\n"), toolResults, call: ++calls });
+				reply = script({ userText: parts.join("\n"), toolResults, system: JSON.stringify(parsed.system ?? ""), call: ++calls });
 			}
 			setTimeout(() => answer(reply, parsed), reply.delayMs || 0);
 		});
@@ -121,13 +125,19 @@ export async function runSession(opts: {
 	script: (req: ModelRequest) => Reply;
 	maxTurns?: number;
 	feed?: Record<string, unknown>;
+	/** The query's systemPrompt; default: what the entrypoint would pass for the text "test". */
+	systemPrompt?: unknown;
+	/** Continue this session; needs the `home` of the run that started it. */
+	resume?: string;
+	home?: string;
 	/** Called with each yielded message (drop a file into the inbox at an exact point). */
 	onEvent?: (msg: any, events: any[]) => void;
 }): Promise<SessionRun> {
 	const { query } = await pinnedSdk();
 	const { createFeed } = await containerMidrun();
 	const api = await fakeModelApi(opts.script);
-	const home = mkdtempSync(path.join(os.tmpdir(), "sdk-harness-"));
+	const systemPrompt = opts.systemPrompt ?? (await containerPrompt()).sessionPrompt("test");
+	const home = opts.home ?? mkdtempSync(path.join(os.tmpdir(), "sdk-harness-"));
 	const maxTurns = opts.maxTurns ?? 20;
 	const feed = createFeed(opts.inboxDir, opts.prompt, { pollMs: 20, maxTurns, ...opts.feed });
 	const run: SessionRun = { events: [], results: [] };
@@ -139,7 +149,8 @@ export async function runSession(opts: {
 		for await (const msg of query({
 			prompt: feed.input,
 			options: {
-				systemPrompt: "test",
+				systemPrompt,
+				resume: opts.resume,
 				allowedTools: ["Bash"],
 				permissionMode: "bypassPermissions",
 				allowDangerouslySkipPermissions: true,
