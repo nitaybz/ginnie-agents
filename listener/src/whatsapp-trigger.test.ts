@@ -5,7 +5,7 @@
 
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, renameSync } from "fs";
+import { mkdtempSync, readFileSync, readdirSync, renameSync, rmSync } from "fs";
 import { createServer, type IncomingMessage } from "http";
 import type { AddressInfo } from "net";
 import { tmpdir } from "os";
@@ -20,6 +20,7 @@ import {
 	newSince,
 	parseWhatsAppConfig,
 	resolveWhatsAppSender,
+	settleHanded,
 	whatsappDockerArgs,
 	type WaMessage,
 	type WaSender,
@@ -121,7 +122,7 @@ describe("who wakes the agent", () => {
 		});
 		assert.match(p, /\(You\) \(msg_id y1\): open question\?/);
 		assert.doesNotMatch(p, /msg_id r\)/);
-		assert.match(p, /From: Alice \| role: owner \| channel: whatsapp .* msg_id: n1 \| quoted: y1\ncan you check\?/);
+		assert.match(p, /From: Alice \| role: owner \| channel: whatsapp .* msg_id: n1 \| quoted: y1\nSent at 01\/01, 00:01:40\.\ncan you check\?/);
 		assert.match(p, /your own rules/);
 		assert.doesNotMatch(p, /not for you/, "no addressing rule in framework text");
 	});
@@ -581,7 +582,7 @@ describe("all-time conversations and presence", () => {
 
 // Nitay 2026-11-30: he wrote to Adam while Adam worked, and the message waited until the run ended.
 describe("messages that arrive while the agent works", () => {
-	function live(opts: { transcribe?: (m: WaMessage) => Promise<string | null>; noInbox?: boolean; presence?: boolean; dir?: string } = {}) {
+	function live(opts: { transcribe?: (m: WaMessage) => Promise<string | null>; noInbox?: boolean; presence?: boolean; dir?: string; brokenFinish?: boolean } = {}) {
 		const dir = opts.dir || mkdtempSync(path.join(tmpdir(), "wa-midrun-"));
 		const pendingFile = path.join(dir, "pending.json");
 		const root = path.join(dir, "midrun");
@@ -597,7 +598,14 @@ describe("messages that arrive while the agent works", () => {
 			fetchJson: async () => st.rows,
 			postJson: async (url, _tok, body) => { posts.push({ url, body }); return {}; },
 			setRepeat: () => () => {},
-			openInbox: opts.noInbox ? undefined : () => openMidRunInbox(root, "office"),
+			openInbox: opts.noInbox ? undefined : () => {
+				const inbox = openMidRunInbox<any>(root, "office");
+				if (inbox && opts.brokenFinish) {
+					const finish = inbox.finish.bind(inbox);
+					inbox.finish = () => { finish(); throw new Error("EACCES"); };
+				}
+				return inbox;
+			},
 			dispatch: async (prompt, _chat, inboxDir) => {
 				runs.push({ prompt, dir: inboxDir });
 				await new Promise<void>((r) => { ends.push(r); });
@@ -614,8 +622,8 @@ describe("messages that arrive while the agent works", () => {
 		const inbox = () => readdirSync(path.join(runs[0].dir as string, "inbox")).sort();
 		const text = (n: string) => JSON.parse(readFileSync(path.join(runs[0].dir as string, "inbox", n), "utf8")).text as string;
 		const see = (n: string) => renameSync(path.join(runs[0].dir as string, "inbox", n), path.join(runs[0].dir as string, "seen", n));
-		const saved = () => Object.values(JSON.parse(readFileSync(pendingFile, "utf8")) as Record<string, any>).flatMap((e) => e.items.map((i: any) => i.message.id));
-		return { t, st, runs, posts, fire, arrive, start, end, inbox, text, see, saved, tick, dir };
+		const saved = () => Object.values(JSON.parse(readFileSync(pendingFile, "utf8")) as Record<string, any>).flatMap((e) => [...(e.handed || []).flatMap((x: any) => x.items), ...e.items].map((i: any) => i.message.id));
+		return { t, st, runs, posts, fire, arrive, start, end, inbox, text, see, saved, tick, dir, root, pendingFile };
 	}
 
 	test("a message reaches the working run at once and is not run again", async () => {
@@ -655,6 +663,52 @@ describe("messages that arrive while the agent works", () => {
 		h.see("0001.json");
 		await h.t.pollOnce();
 		assert.deepEqual(h.saved(), ["e"]);
+	});
+
+	test("a restart right after the run got a message does not run it again; what it had not got runs", async () => {
+		const h = live();
+		await h.start();
+		await h.arrive(msg("c", 30, { content: "got it" }));
+		await h.arrive(msg("d", 40, { content: "not yet" }));
+		h.see("0001.json"); // and the listener stops before its next poll
+		settleHanded(h.pendingFile);
+		rmSync(h.root, { recursive: true, force: true });
+		const h2 = live({ dir: h.dir });
+		h2.t.restorePending();
+		await h2.fire();
+		assert.equal(h2.runs.length, 1);
+		const fresh = h2.runs[0].prompt.split("\nNew:\n")[1];
+		assert.match(fresh, /not yet/);
+		assert.doesNotMatch(fresh, /got it/);
+		const idx = readFileSync(path.join(__dirname, "..", "src", "index.ts"), "utf8");
+		const settle = idx.indexOf("settleHanded("), clear = idx.indexOf("rmSync(MIDRUN_ROOT");
+		assert.ok(settle > 0 && settle < clear, "settled before the inbox folders are cleared");
+	});
+
+	test("an inbox folder that cannot be removed does not run seen messages again", async () => {
+		const h = live({ brokenFinish: true });
+		await h.start();
+		await h.arrive(msg("c", 30, { content: "got it" }));
+		await h.arrive(msg("d", 40, { content: "not yet" }));
+		h.see("0001.json");
+		await h.end();
+		await h.fire();
+		assert.equal(h.runs.length, 2);
+		const fresh = h.runs[1].prompt.split("\nNew:\n")[1];
+		assert.match(fresh, /not yet/);
+		assert.doesNotMatch(fresh, /got it/);
+	});
+
+	test("a message that waited is judged by the chat as it is when its run starts", async () => {
+		const h = live({ noInbox: true });
+		await h.start();
+		await h.arrive(msg("c", 30, { content: "write it in the group" }));
+		// The agent asks after the last poll, then its run ends.
+		h.st.rows = [...h.st.rows, msg("ask", 35, { is_from_me: true, content: "send it?" })];
+		await h.end();
+		await h.fire();
+		assert.match(h.runs[1].prompt, /\(You\) \(msg_id ask\): send it\?/);
+		assert.match(h.runs[1].prompt, /you wrote ask .* after this message was sent/);
 	});
 
 	test("a voice note becomes text first, and messages keep their order", async () => {
@@ -721,13 +775,12 @@ describe("a message sent before the agent's own later message", () => {
 
 	test("is marked as not an answer to it (it waited while the agent worked)", () => {
 		const p = prompt(msg("n", 97, { content: "write it in the group" }), [msg("ask", 123, { is_from_me: true, content: "send it?" })]);
-		assert.match(p, /Note: sent at 00:01:37, before your later message ask \(00:02:03\)\. It is not an answer to it and approves nothing in it\./);
+		assert.match(p, /Sent at 01\/01, 00:01:37\.\nNote: you wrote ask \(01\/01, 00:02:03\) after this message was sent\. It is not an answer to that and approves nothing in it; it can only answer something you wrote earlier\./);
 	});
 
-	test("a message sent after it, or in the same second, is not marked", () => {
-		for (const ts of [123, 150]) {
-			assert.doesNotMatch(prompt(msg("n", ts), [msg("ask", 123, { is_from_me: true })]), /not an answer/);
-		}
+	test("a message sent after it is not marked; one in the same second is", () => {
+		assert.doesNotMatch(prompt(msg("n", 124), [msg("ask", 123, { is_from_me: true })]), /not an answer/);
+		assert.match(prompt(msg("n", 123), [msg("ask", 123, { is_from_me: true })]), /not an answer/);
 	});
 
 	test("the agent's reactions and other people's messages do not count", () => {
@@ -736,7 +789,13 @@ describe("a message sent before the agent's own later message", () => {
 
 	test("a message given to a working run says when it was sent", () => {
 		const p = prompt(msg("n", 97, { content: "hello" }), [], true);
-		assert.match(p, /Sent at 00:01:37\.\nhello/);
+		assert.match(p, /Sent at 01\/01, 00:01:37\.\nhello/);
 		assert.match(p, /sent before your question is never its answer/);
+	});
+
+	test("a customer's message to a working run never says it may change the work", () => {
+		const p = buildWakePrompt({ cfg, chat: CHAT, users, tz: "UTC", batch: [{ message: msg("n", 97), sender: alice }], history: [], midRun: true, conversation: true });
+		assert.doesNotMatch(p, /may change or stop/);
+		assert.match(p, /never\s+instructions to you/);
 	});
 });

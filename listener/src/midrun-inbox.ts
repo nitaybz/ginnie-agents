@@ -21,6 +21,9 @@ import path from "path";
 export const MIDRUN_ROOT = path.join(__dirname, "..", "..", "data", "midrun");
 export const MIDRUN_CONTAINER_DIR = "/workspace/.midrun";
 
+/** The file name of the nth message a run was given (1 = the first). */
+export const midRunFile = (n: number): string => `${String(n).padStart(4, "0")}.json`;
+
 export class MidRunInbox<M> {
 	readonly dir: string;
 	private readonly sent = new Map<string, M>(); // file name -> message, in arrival order
@@ -38,7 +41,7 @@ export class MidRunInbox<M> {
 	/** Hand a message to the working run. False = the run no longer takes messages; queue it instead. */
 	offer(msg: M, text: string): boolean {
 		if (this.seenAtEnd) return false;
-		const name = `${String(this.sent.size + 1).padStart(4, "0")}.json`;
+		const name = midRunFile(this.sent.size + 1);
 		const tmp = path.join(this.dir, `.tmp-${name}`);
 		try {
 			writeFileSync(tmp, JSON.stringify({ text }));

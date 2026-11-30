@@ -31,7 +31,7 @@ import { startButtonSweep } from "./button-sweep";
 import { FORM_CALLBACK, FormDrafts, FormStore, defaultFormStateFile, formAnswerers, handleFormInteraction, handleFormSubmit, isFormInteraction, replayPendingAnswers, type FormDeps } from "./agent-forms";
 import { startStudioBridge, DEFAULT_STUDIO_BRIDGE_PORT } from "./studio-bridge";
 import { listenerConversationRuns } from "./conversation-runs";
-import { WHATSAPP_CURSORS_FILE, WhatsAppTrigger, fetchMedia, mediaUrl, type WakeItem } from "./whatsapp-trigger";
+import { WHATSAPP_CURSORS_FILE, WHATSAPP_PENDING_FILE, WhatsAppTrigger, fetchMedia, mediaUrl, settleHanded, type WakeItem } from "./whatsapp-trigger";
 import { transcribeBuffer, whisperReady } from "./transcribe";
 import { getKnownUsersFor } from "./users";
 import { AGENT_TURNS_FILE, AgentTurns, BotEventSeen } from "./bot-allow";
@@ -761,7 +761,8 @@ function startSlackHeartbeat(agentName: string, receiver: SocketModeReceiver): v
 	const skipped: string[] = [];
 
 	pruneSlackHeartbeats(SLACK_HEARTBEAT_DIR, agents.map((a) => a.name));
-	// Inbox folders left by runs that a listener restart cut short.
+	// Inbox folders left by runs that a listener restart cut short. First note which WhatsApp messages they got.
+	settleHanded(WHATSAPP_PENDING_FILE);
 	try {
 		rmSync(MIDRUN_ROOT, { recursive: true, force: true });
 	} catch (err) {
