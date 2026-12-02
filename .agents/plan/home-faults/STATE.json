@@ -126,27 +126,27 @@
     },
     {
       "id": "T5",
-      "status": "pending",
+      "status": "in_progress",
       "branch": null,
       "worktree": null,
       "lastCommit": null,
       "integratedCommit": null,
-      "attempt": 0,
+      "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": null
+      "blockedNote": "Design page home-faults-design published 2026-12-02 (items 1-4 for T5, 5-8 for T6); build waits for Nitay answers (A5)."
     },
     {
       "id": "T6",
-      "status": "pending",
+      "status": "in_progress",
       "branch": null,
       "worktree": null,
       "lastCommit": null,
       "integratedCommit": null,
-      "attempt": 0,
+      "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": null
+      "blockedNote": "Design page home-faults-design published 2026-12-02 (items 1-4 for T5, 5-8 for T6); build waits for Nitay answers (A5)."
     },
     {
       "id": "T7",
