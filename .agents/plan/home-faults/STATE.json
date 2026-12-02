@@ -8,7 +8,7 @@
   "specSha256": "e501f24f5b323466c31955eb9f641ba83ee3bca8fe37e80d188763094d1c0ef4",
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
-  "currentWave": 1,
+  "currentWave": 2,
   "statusNote": null,
   "decisions": [
     {
@@ -78,14 +78,14 @@
   "tasks": [
     {
       "id": "T1",
-      "status": "in_progress",
+      "status": "done",
       "branch": "home-faults/T1 (ginnie-cloud)",
       "worktree": "/srv/ginnie-build/worktrees/hf-cloud",
-      "lastCommit": null,
-      "integratedCommit": null,
+      "lastCommit": "43254e3c1",
+      "integratedCommit": "43254e3c1 (pushed on home-faults/T1, ginnie-cloud; production apply and merge are T7 steps)",
       "attempt": 1,
-      "verifiedBy": null,
-      "reviewedBy": null,
+      "verifiedBy": "evidence/T1.md",
+      "reviewedBy": "reviews/T1-r1.md (FAIL), reviews/T1-r2.md (PASS)",
       "blockedNote": null
     },
     {
