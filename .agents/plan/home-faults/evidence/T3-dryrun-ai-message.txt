@@ -1,0 +1,23 @@
+Fault from Omer (operations agent): moshe-rozen: Assistant claimed Webtop connection is failing to load based on rympro integration state
+
+Fault record: d36bad2e-33d6-469a-9c41-ea77b743a74a (cloud table ai_issues)
+Home: moshe-rozen
+Reported by: the nightly Dreamer, on 2026-11-26T00:01:02Z
+What: Assistant claimed Webtop connection is failing to load based on rympro integration state
+AI category: fabrication
+
+The full record, the conversation and the home's data are yours to read.
+
+This is an AI fault. Follow Nitay's rule for AI faults:
+- Find the real cause, with evidence from the turn record and the logs.
+- Name the general rule the fix follows, so it also fixes the next fault of this kind.
+- Add a test that guards the whole kind of fault, not only this case.
+- No patch on patch: if the fix would add a special case on top of an earlier fix, stop and say so.
+- If the fix changes how the AI works (a stage, a model, the architecture, a prompt's rules), or this kind of fault came back before, ask Nitay through Omer before you build: reply to Omer with the question and wait for his answer.
+- Follow the ginnie-ai rules in CLAUDE.md, RULE 0 included. Do not release: a release needs Nitay's yes.
+In your final message say in one plain sentence what was wrong and what you changed, for the record.
+
+If you need anything from Omer (data, a decision, a yes), reply to Omer; he reads your replies every half hour in working hours.
+When it is done, end your final message with a line that starts with STUDIO-STATUS, a colon, and the word FIXED.
+If you decide it is not a fault or needs no change, use the word WONTFIX instead, followed by one short reason.
+Omer then checks the live data himself before he closes the fault and records how it ended.

@@ -1,0 +1,34 @@
+Fault from Omer (operations agent): uriahg: Auto-fix gave up: ring
+
+Fault record: eeeeeeee-0000-0000-0000-000000000001 (cloud table ai_issues)
+Home: uriahg
+Reported by: the box's auto-fix, which gave up, on 2026-12-02T05:40:58Z
+What: Auto-fix gave up: ring
+Connection: ring, gave up 1 time(s), last 2026-12-02T05:40:58Z
+
+The full record, the conversation and the home's data are yours to read.
+
+This is a repair in a customer's home. Look for the local cause first: did a device change its address, did a new version break it, is a file damaged?
+
+You may do these without asking:
+- Reconnect a dropped connection (reload that integration).
+- Restart Ginnie Home, or an app that stopped.
+- Update an app to the version already released to every home.
+- Read anything: states, history, logbook, logs, settings.
+
+Ask first (reply to Omer with the question; he brings Nitay's or Gilad's yes back here):
+- Deleting, changing or moving a device, an automation or a setting.
+- Installing anything new.
+- Signing in to the customer's account at an outside service.
+- Anything the customer would feel at home (a device turning on or off).
+- Any action during quiet hours: 22:00 to 08:00 Israel time, and all of Friday and Saturday.
+- Going back to an earlier version of anything.
+
+After every action, check that the fault is gone. If it is not, stop and hand it back to Omer; do not try again.
+Everything else on the box stays read-only.
+In your final message say in one plain sentence what was wrong and what you did, for the record.
+
+If you need anything from Omer (data, a decision, a yes), reply to Omer; he reads your replies every half hour in working hours.
+When it is done, end your final message with a line that starts with STUDIO-STATUS, a colon, and the word FIXED.
+If you decide it is not a fault or needs no change, use the word WONTFIX instead, followed by one short reason.
+Omer then checks the live data himself before he closes the fault and records how it ended.
