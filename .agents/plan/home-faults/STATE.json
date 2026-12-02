@@ -1,0 +1,100 @@
+{
+  "slug": "home-faults",
+  "mode": "waves",
+  "status": "planning",
+  "controllerSessionId": null,
+  "controllerClaimedAt": null,
+  "integrationBranch": "milestone/home-faults",
+  "specSha256": "e501f24f5b323466c31955eb9f641ba83ee3bca8fe37e80d188763094d1c0ef4",
+  "specApprovedAt": null,
+  "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
+  "currentWave": 0,
+  "statusNote": "Spec written from the owner's answers on decision page home-faults-plan; waiting for his yes on the summary.",
+  "decisions": [],
+  "tasks": [
+    {
+      "id": "T1",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T2",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T3",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T4",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T5",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T6",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T7",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    }
+  ]
+}

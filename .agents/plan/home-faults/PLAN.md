@@ -1,0 +1,54 @@
+# Plan: home-faults
+
+Repos: ginnie-cloud (database change, AutoFix page), ginnie-agents (Omer), ginnie-ai (customer message). Each task works in its own worktree under `/srv/ginnie-build/worktrees/` from that repo's `origin/main`.
+
+## T1: One fault record per case
+- **depends on:** none
+- **satisfies:** R1, A1
+- **outcome:** The cloud database can hold kind, outcome, how-handled, handler and Studio link for every fault, from all three sources; older reports are marked once.
+- **scope:** ginnie-cloud `supabase/migrations/` (one migration), `apps/cloud/src/integrations/supabase/types.ts`. Decide by reading the existing `ai_issues` and `autofix_events` schema and rights: extend `ai_issues` (with a `source` for auto-fix give-ups and a merge key per home and integration) unless that table's rights or shape make it wrong; record the ruling.
+- **acceptance:** migration applies cleanly on a local stack; columns, checks and rights as R1; the backfill marks every existing report; nothing a box writes today breaks.
+- **verify:** local Supabase apply + SQL checks; ginnie-cloud tests and build. Production apply only after Nitay's yes, then the three verification queries.
+- **constraints:** Production steps each need Nitay's yes. Stop the local Supabase stack when done.
+
+## T2: Studio links that open
+- **depends on:** none
+- **satisfies:** R8, A3
+- **outcome:** Every Studio link Omer's tool writes carries the port and opens; stored links in `data/studio-tasks.json` are corrected.
+- **scope:** `agents/omer/skills/studio-tasks/studio.mjs` and its tests.
+- **acceptance:** a test fails on a link without the port.
+- **verify:** Omer's test suite.
+
+## T3: Omer owns the queue
+- **depends on:** T1, T2
+- **satisfies:** R2, R3, R4, R5a, A2, A4
+- **outcome:** Omer's scans read new records, sort and route them, open Studio chats with standing instructions per kind (AI rule for ginnie-ai chats, the safe-actions list for home repair chats), group similar faults and send repeats to Nitay, verify before closing and write the outcome.
+- **scope:** `agents/omer/PROMPT.md`, `AGENT.md`, `schedules.json`, a new skill folder for the queue with its scripts and tests; `studio-tasks` reused, not copied.
+- **acceptance:** A2 and A4.
+- **verify:** Omer's tests; a dry run on closed real cases with no Studio chat opened and nothing posted.
+- **constraints:** Omer stays silent by default. No customer details in chat titles. Switching it on needs Nitay's yes.
+
+## T4: Counts for Nitay
+- **depends on:** T1
+- **satisfies:** R7, A7
+- **outcome:** Omer's Sunday review carries the counts; the cloud AutoFix page shows the counts and the list with how each was handled and its Studio link.
+- **scope:** `agents/omer/schedules.json` weekly-review text; ginnie-cloud `apps/cloud/src/pages/autofix/` (one added view, following the page's existing patterns).
+- **acceptance:** A7.
+- **verify:** cloud tests and build; page checked in a real browser on a preview; counts match SQL.
+- **constraints:** merging to ginnie-cloud main deploys: needs Nitay's yes.
+
+## T5: Fleet view of failing connections (design only, then build)
+- **depends on:** T1
+- **satisfies:** R5b, A5
+- **outcome:** A decision page for Nitay with the measured picture (which connections give up most, on how many homes) and design options; build only what he picks.
+
+## T6: Ginnie tells the customer (design, then build)
+- **depends on:** T1
+- **satisfies:** R6, A5, A6
+- **outcome:** A decision page with the message wording rules, examples in two languages, and how it reaches the customer; then built in ginnie-ai after his answer.
+- **constraints:** RULE 0 and all ginnie-ai rules; release needs Nitay's yes.
+
+## T7: Go live
+- **depends on:** T1 to T6
+- **satisfies:** A8 and the finish boundary
+- **outcome:** Each production step done after Nitay's yes, verified, worktrees cleaned.

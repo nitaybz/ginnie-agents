@@ -1,0 +1,72 @@
+# Every fault report has an owner (milestone home-faults)
+
+## Original request (owner, 2026-11-30 to 2026-12-02, verbatim, Hebrew)
+
+- "יש לי פנטזיה שתקלות שהם לא AI אלא תקלות טכניות בבית יעברו איזה תהליך אחר, יסומנו בצורה שונה, אולי אפילו יעברו לאיזה תהליך של תיקון תקלות אוטומטי"
+- "אני רוצה לדעת בדיוק איך התיקון יתבצע, מי יתקן אותו, מי ידווח שטופל ולאן"
+- "אנחנו חייבים על זה מעקב מוחלט, אני רוצה לדעת הכל, לא מראש אלא בדיעבד, כמה תקלות דווחו, כמה תוקנו לבד, כמה לא הסתדרו ומצריכות התערבות שלי או של הלקוח. אולי בכלל עומר הסוכן שלנו צריך להיות מעורב בזה"
+- "אם יש עניינים של שינויי אררכיטקטורה של הAI אני רוצה לוודא בעצמי, ואם רואים בעיה שחוזרת עוד פעם ועוד פעם ... אני רוצה להיות חלק. אני לא רוצה שהבעיות שנפתחות יפתרו על ידי פאץ׳ על פאץ׳ על פאץ׳ אלא עם מחשבה, הצמדות לחוקים ותמיד כוונון לפתרון בעיות עתידיות בפתרון הנוכחי"
+
+Answers on the decision page `home-faults-plan` (2026-12-02):
+1. Omer receives every report and runs it to the end: yes.
+2. Each report marked with a kind and an outcome: yes, "אולי להוסיף גם בקשה לפיצ׳ר".
+3. Safe actions list as written: yes.
+4. Box auto-fix give-ups enter the queue: yes, plus: "יש פה סקופ שהוא גדול יותר ... 1. האם האינטגרציה הספציפית הזאת יוצרת בעיה קבועה במערכת ואולי אפשר לטפל בה, לתקן אותה או פשוט לסמן משהו שהוא לא מספיק טוב וכדאי להמנע בשימוש שלו (אולי אינטגרציה אחרת?) 2. אם זה אירוע מקומי למשל הרכיב החליף IP או שלמשל משהו השתנה בפורמט, אולי צריך להוריד גרסה אחת אחורה של האינטרציה, אולי קובץ הושחט וצריך טיפול. כל אלו עומר יוכל לתפעל ולהאציל את הסטודיו ... חשוב מאד שיהיה לנו בקרה שותפת על זה, כל התקלות שנמצאו, שטופלו, איך הן טופלו, אם זה מקושר לסטודיו אז שיהיה לינק לשיחה ששם זה טופל (לשים לב לשים פורט בלינק)"
+5. Who tells the customer: "ג'יני שולחת לבד" + "Ginnie AI יחזיר תשובה שהבעיה טופלה, הוא צריך להגיד משהו בסגנון של ״איתרנו אצלך בעיה ורציתי לספר שהיא תוקנה״ ... מתחת אני מצפה פירוט קצר ופשוט להבנה, לא טכני מדי של מה הייתה הבעיה ואיך טיפלנו בה."
+6. Numbers: Sunday review, "אפשר גם אצל עומר וגם בתוך טבלת הAutoFix שלנו בקלאוד".
+7. The 24 open reports: "לא, תטפל בהם אתה עכשיו" (handled by the controller session outside this milestone).
+
+## Outcome
+
+Every fault, whether a customer reported it, the nightly Dreamer found it, or a box's auto-fix gave up on it, gets one record that says what kind it is, who is handling it, how it was handled, a working link to the Studio chat that handled it, and how it ended. Omer owns the queue end to end. Nitay sees the counts every Sunday and on the cloud AutoFix page. A customer whose fault was fixed hears it from Ginnie in their own language.
+
+## Requirements
+
+- R1. One fault record per case, in the cloud database, for all three sources (customer report, Dreamer, box auto-fix give-up). Each record carries: kind (AI, home, app, feature request, question or feedback), outcome (fixed by itself, fixed in Studio, fixed by Gilad, waiting for Nitay, waiting for the customer, not a fault), a short plain "how it was handled", the handler, and the Studio chat link when Studio handled it. Older reports get kind and outcome once from what is already known.
+- R2. Omer reads new fault records during his working-hours scans, sorts each into a kind, and routes it: AI fault to a Studio chat in ginnie-ai; home fault to a Studio repair chat; app fault to a Studio chat in ginnie-app; anything needing hands or the customer to a Fleet Operations task for Gilad; a decision only Nitay can make to Nitay through Adam; feature requests and questions are recorded and counted. Omer verifies a fix against live data before he closes the record, and records the outcome.
+- R3. A Studio repair chat in a home may do, without asking: reconnect a dropped connection (reload an integration), restart Ginnie Home or a stopped app, update an app to the version already released to everyone, and read anything. It needs Nitay's or Gilad's yes first for: deleting, changing or moving a device, automation or setting; installing anything new; signing in to the customer's account at an outside service; anything the customer would feel at home (a device turning on or off); any action during quiet hours. After each action it checks the fault is gone; if not, it stops and hands over instead of retrying.
+- R4. AI faults follow the owner's rule (memory `feedback_architecture_and_recurring_with_owner`): a fix that changes how the AI works, or a fault of a kind that came back before, goes to Nitay before anything is built; every fix names the real cause and the general rule and has a test guarding the whole kind. Omer groups similar faults and, on a repeat, brings Nitay the history instead of opening another fix.
+- R5. Box auto-fix give-ups enter the queue, with repeats on the same home and integration merged into one record. Two angles:
+  - R5a. Local: a Studio repair chat looks for the local cause (address changed, a new version broke it, a damaged file) and fixes within R3, asking first for anything outside it (for example going back one version).
+  - R5b. Fleet: an integration that keeps failing across homes is studied (fix it, or mark it as not good enough and suggest an alternative). The design of R5b goes to Nitay on a decision page before it is built (he asked to be part of it).
+- R6. When a record closes as fixed and a customer is involved, Ginnie AI sends that customer one message in their language: we found a problem at your home and wanted to tell you it is fixed, then a short, simple, non-technical line of what the problem was and what was done. The wording rules and the way the message reaches the customer go to Nitay before it reaches any customer.
+- R7. Counts, after the fact: Omer's Sunday review carries how many faults were reported, fixed by themselves, fixed in Studio, fixed by Gilad, waiting for Nitay, waiting for the customer, by kind. The cloud AutoFix page shows the same counts and the list of records with how each was handled and its Studio link.
+- R8. Every Studio link Omer sends or stores opens: it carries the Studio port (today's links lack `:8443` and do not open).
+
+## Global constraints
+
+- Customer boxes are read-only except the R3 actions and actions Nitay or Gilad approved for that case.
+- No customer names, phones or emails in Studio chat titles, code, tests or fixtures; the device name is enough.
+- Plain Hebrew to Nitay, no codes; Nitay's global writing rules (no em dashes).
+- RULE 0 and every ginnie-ai rule apply to the R6 message (any language, no per-language word lists in guarded prompts; fallback copy in `fallback-copy.ts`).
+- Production steps each need Nitay's yes: applying the cloud database change, merging to ginnie-cloud main (it deploys), a ginnie-ai release, switching Omer's new routine on.
+- Omer stays silent by default (his channel hygiene rules); new work adds no new routine message beyond what R2, R6 and R7 need.
+
+## Non-goals
+
+- No change to the box's own auto-fix steps (wait, reload, restart, give up).
+- No new customer-facing screen beyond the AutoFix page addition.
+- The 24 open reports of 2026-12-02 are handled by the controller session directly, not by this milestone.
+
+## Acceptance
+
+- A1. The cloud database holds kind, outcome, how-handled, handler and Studio link per record; a give-up creates or updates one record per home and integration; verification SQL after applying shows the columns, the rights, and one negative test.
+- A2. Omer's tests: a new customer report, a Dreamer report and a give-up are each sorted and routed to the right place; a repeat of an AI fault kind goes to Nitay instead of a new Studio chat; nothing is closed without a live check.
+- A3. Every Studio link written by Omer's tool carries the port; a test fails on a link without it.
+- A4. The repair chat's standing instructions list exactly the R3 actions and stops; a dry run on one real closed case shows it stays inside them.
+- A5. R5b design and R6 wording and delivery each on a decision page, answered by Nitay before build.
+- A6. The R6 message: tests in ginnie-ai for language, plainness and one message per case; live check on the owner's home.
+- A7. The Sunday review and the AutoFix page show the R7 counts; checked against the database on one week of data.
+- A8. Independent review passes for each part; full suites and builds green in each repo touched.
+
+## Authorized external systems
+
+Read-only: Supabase, customer boxes (read-only SSH), Studio. Writes only with Nitay's yes per the production-steps constraint.
+
+## Finish boundary
+
+All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.
+
+## Unresolved decisions
+
+None for R1 to R4, R5a, R7, R8. R5b and R6 have their design approval built in as tasks (A5).
