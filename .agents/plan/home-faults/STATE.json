@@ -82,6 +82,36 @@
         "R7"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-02T13:24:55.108Z",
+      "decision": "R8 link source: Studio create_chat returns only a relative path (lib/studio-mcp-access.js: url: \"/?chat=<id>\"), no host. Each client chooses the host, so the fix belongs in the clients (done in Omer/Sally studio-core, T2). The same client bug remains in the ginnie-agents framework copy used by Adam and Shai (follow-up offered to Nitay).",
+      "reason": "asked by chat ginnie-ai#111",
+      "affects": [
+        "R8"
+      ],
+      "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-02T13:24:55.108Z",
+      "decision": "Customer-notice marker: orchestration_info.customer_notice = {sent_at, by, channel} on ai_issues, written by ginnie-ai#111 for the 26 cases of 2026-12-02. T1 adds no other field and its backfill never touches orchestration_info. The R6 sender (T6) must skip any record carrying customer_notice and write the same marker when it sends.",
+      "reason": "owner answer relayed by ginnie-ai#111",
+      "affects": [
+        "R6",
+        "T1",
+        "T6"
+      ],
+      "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-02T13:24:55.108Z",
+      "decision": "T6 design must also cover where a customer reply to the fixed-it message goes (today the WhatsApp listener feeds every reply to Ginnie AI): owner worry relayed by ginnie-ai#111; added as item 9 on page home-faults-design.",
+      "reason": "owner answer on page open-reports-2026-12-02",
+      "affects": [
+        "R6",
+        "A5"
+      ],
+      "costIfWrong": "medium"
     }
   ],
   "tasks": [
