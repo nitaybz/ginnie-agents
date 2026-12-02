@@ -73,6 +73,15 @@
         "all"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-02T13:06:19.644Z",
+      "decision": "T4 deferred minors (reconsider at final review): came_back also counts a still-open give-up that keeps failing; the page window is fixed until the range changes or the page reloads; a came-back fault shows its first date; the cards omit not-a-fault and closed-without-details (they are in the by-kind table).",
+      "reason": "non-blocking per review r2",
+      "affects": [
+        "R7"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
@@ -114,15 +123,15 @@
     },
     {
       "id": "T4",
-      "status": "in_progress",
+      "status": "done",
       "branch": "home-faults/T4 (ginnie-cloud and ginnie-agents-private)",
       "worktree": "/srv/ginnie-build/worktrees/hf-cloud, /srv/ginnie-build/worktrees/hf-agents-T4",
-      "lastCommit": "80fb42f94 / ba89b5e",
-      "integratedCommit": null,
+      "lastCommit": "cloud f046e0728 / omer 0c69adb",
+      "integratedCommit": "pushed on home-faults/T4 in ginnie-cloud and ginnie-agents-private",
       "attempt": 1,
-      "verifiedBy": null,
-      "reviewedBy": null,
-      "blockedNote": null
+      "verifiedBy": "evidence/T4.md",
+      "reviewedBy": "reviews/T4-r1.md (FAIL), reviews/T4-r2.md (PASS)",
+      "blockedNote": "A7 runtime half (real browser on the cloud, one-week numbers vs SQL) runs in T7 right after the database apply."
     },
     {
       "id": "T5",
