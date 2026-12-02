@@ -1,16 +1,30 @@
 {
   "slug": "home-faults",
   "mode": "waves",
-  "status": "planning",
-  "controllerSessionId": null,
-  "controllerClaimedAt": null,
+  "status": "executing",
+  "controllerSessionId": "5424f630-d1f1-4534-af7c-03d45eb1a6f7",
+  "controllerClaimedAt": "2026-12-02T11:52:08.032Z",
   "integrationBranch": "milestone/home-faults",
   "specSha256": "e501f24f5b323466c31955eb9f641ba83ee3bca8fe37e80d188763094d1c0ef4",
-  "specApprovedAt": null,
+  "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
-  "currentWave": 0,
-  "statusNote": "Spec written from the owner's answers on decision page home-faults-plan; waiting for his yes on the summary.",
-  "decisions": [],
+  "currentWave": 1,
+  "statusNote": null,
+  "decisions": [
+    {
+      "at": "2026-12-02T11:52:08.032Z",
+      "decision": "Cross-repo integration: each task lands on a milestone/home-faults branch in its own repo (ginnie-cloud, ginnie-agents, ginnie-ai); the ginnie-agents branch also holds the ledger. A task is done when its commit is on that repo branch, verified and reviewed.",
+      "reason": "Plan spans three repos; one integration branch cannot hold them all.",
+      "affects": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T6"
+      ],
+      "costIfWrong": "low"
+    }
+  ],
   "tasks": [
     {
       "id": "T1",
