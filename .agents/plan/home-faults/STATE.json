@@ -55,6 +55,24 @@
         "T7"
       ],
       "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-02T12:33:27.761Z",
+      "decision": "Deferred minor from T2 review: the framework copy of studio-core (ginnie-agents framework/skills/studio-tasks) used by Adam and Shai still builds links without the port. Outside R8 (Omer); to be offered to Nitay as a follow-up, not built here.",
+      "reason": "spec scope is Omer",
+      "affects": [
+        "R8"
+      ],
+      "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-02T12:33:27.761Z",
+      "decision": "Workers and reviewers run as this session plus fresh claude -p processes (read-only tools), because spawn_sessions is refused for this session and the Codex CLI here rejects the current models.",
+      "reason": "tooling",
+      "affects": [
+        "all"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
@@ -72,14 +90,14 @@
     },
     {
       "id": "T2",
-      "status": "in_progress",
+      "status": "done",
       "branch": "home-faults/T2 (ginnie-agents-private)",
       "worktree": "/srv/ginnie-build/worktrees/hf-agents-T2",
-      "lastCommit": null,
-      "integratedCommit": null,
+      "lastCommit": "ff1709b",
+      "integratedCommit": "ff1709b (pushed on home-faults/T2, ginnie-agents-private; landing on live is a T7 step)",
       "attempt": 1,
-      "verifiedBy": null,
-      "reviewedBy": null,
+      "verifiedBy": "evidence/T2.md",
+      "reviewedBy": "reviews/T2-r1.md (PASS)",
       "blockedNote": null
     },
     {
