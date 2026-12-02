@@ -4,12 +4,18 @@
  *
  * Accounts come from the listener .env, in order:
  *   A  CLAUDE_CODE_OAUTH_TOKEN          (long-lived token from `claude setup-token`)
- *   B  CLAUDE_CODE_OAUTH_TOKEN_2        (same, second subscription; preferred)
+ *   B  CLAUDE_CODE_OAUTH_TOKEN_2        (same, second subscription; preferred over _FILE)
  *      or CLAUDE_CODE_OAUTH_TOKEN_2_FILE (path to a Claude Code .credentials.json
  *                                         that another program keeps fresh; the
  *                                         access token is read at spawn time and
  *                                         used only if it has enough life left)
  *   C… _3, _4, … likewise.
+ * A is the primary account: every run tries it first, and the others are
+ * used only while it is cooling down. To change which subscription is
+ * primary, swap the two token values in .env (the labels follow position,
+ * so also reset data/account-cooldowns.json to {}) and restart the
+ * listener. Anything else that reads CLAUDE_CODE_OAUTH_TOKEN from this .env
+ * (nightly-review, the agents' run.sh, outside jobs) follows the same swap.
  * ANTHROPIC_API_KEY, when set, is the only account (API billing has no
  * subscription limit to rotate around).
  *
