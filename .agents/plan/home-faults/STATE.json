@@ -9,7 +9,7 @@
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
   "currentWave": 2,
-  "statusNote": "Waiting on Nitay: (1) answers on decision page home-faults-design (T5, T6 design); (2) OK for one more fix round on T3 (blocker Y1, small); (3) yes to apply the cloud database change and merge the cloud branch (T1+T4 together, so give-up records never show on the AI pages before the filter is live).",
+  "statusNote": "Waiting on Nitay: (1) answers on decision page home-faults-design (T5, T6 design); (2) OK for one more fix round on T3 (blocker Y1, small); (3) yes to apply the cloud database change and merge the cloud branch (T1+T4 together, so give-up records never show on the AI pages before the filter is live). Also item 10 on the page: whether to add the auto-fix budget bug to the plan.",
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
@@ -110,6 +110,15 @@
       "affects": [
         "R6",
         "A5"
+      ],
+      "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-02T13:25:43.696Z",
+      "decision": "Box auto-fix bug from gideon-kaempfer (an old partial ZHA episode spent the reload budget, so a new full outage got no reload) is outside the spec (non-goal: no change to the box auto-fix steps). Put to Nitay as item 10 on home-faults-design; built only if he adds it.",
+      "reason": "reported by ginnie-ai#111",
+      "affects": [
+        "R5"
       ],
       "costIfWrong": "medium"
     }
