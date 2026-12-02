@@ -13,7 +13,7 @@
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
-      "decision": "Cross-repo integration: each task lands on a milestone/home-faults branch in its own repo (ginnie-cloud, ginnie-agents, ginnie-ai); the ginnie-agents branch also holds the ledger. A task is done when its commit is on that repo branch, verified and reviewed.",
+      "decision": "Cross-repo integration: each task lands on a home-faults/T<N> branch in its own repo (ginnie-cloud; ginnie-agents-private for Omer, checked out at ginnie-agents/agents on branch live, which is the running agent; ginnie-ai). The ledger stays on milestone/home-faults in ginnie-agents. A task is done when its commit is pushed on its branch, verified and reviewed; landing on main/live is a production step for T7.",
       "reason": "Plan spans three repos; one integration branch cannot hold them all.",
       "affects": [
         "T1",
@@ -23,29 +23,61 @@
         "T6"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-02T11:54:37.371Z",
+      "decision": "Merging Omer changes to the private repo live branch changes the running agent: treated as a production step needing Nitay yes, done in T7.",
+      "reason": "live checkout is the running agent",
+      "affects": [
+        "T2",
+        "T3",
+        "T4",
+        "T7"
+      ],
+      "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-02T11:54:37.371Z",
+      "decision": "T1 data model: new columns on ai_issues (fault_kind, fault_outcome, handled_how, handler, studio_link, device_id, integration, occurrences); category untouched; give-ups via error-swallowing trigger on autofix_events with dedup_key autofix:<device>:<integration>, reopen closed as regressed; idempotent backfill.",
+      "reason": "category has its own list used by a trigger and dashboard; client_id is gone; box writes must never break",
+      "affects": [
+        "R1",
+        "A1"
+      ],
+      "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-02T11:54:37.371Z",
+      "decision": "Before applying T1 to production, check chat ginnie-ai#111 so the backfill does not collide with its live work on the open reports.",
+      "reason": "other session is editing those rows",
+      "affects": [
+        "T1",
+        "T7"
+      ],
+      "costIfWrong": "medium"
     }
   ],
   "tasks": [
     {
       "id": "T1",
-      "status": "pending",
-      "branch": null,
-      "worktree": null,
+      "status": "in_progress",
+      "branch": "home-faults/T1 (ginnie-cloud)",
+      "worktree": "/srv/ginnie-build/worktrees/hf-cloud",
       "lastCommit": null,
       "integratedCommit": null,
-      "attempt": 0,
+      "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
       "blockedNote": null
     },
     {
       "id": "T2",
-      "status": "pending",
-      "branch": null,
-      "worktree": null,
+      "status": "in_progress",
+      "branch": "home-faults/T2 (ginnie-agents-private)",
+      "worktree": "/srv/ginnie-build/worktrees/hf-agents-T2",
       "lastCommit": null,
       "integratedCommit": null,
-      "attempt": 0,
+      "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
       "blockedNote": null
