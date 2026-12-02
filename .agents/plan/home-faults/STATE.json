@@ -1,7 +1,7 @@
 {
   "slug": "home-faults",
   "mode": "waves",
-  "status": "executing",
+  "status": "awaiting_user",
   "controllerSessionId": "5424f630-d1f1-4534-af7c-03d45eb1a6f7",
   "controllerClaimedAt": "2026-12-02T11:52:08.032Z",
   "integrationBranch": "milestone/home-faults",
@@ -9,7 +9,7 @@
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
   "currentWave": 2,
-  "statusNote": null,
+  "statusNote": "Waiting on Nitay: (1) answers on decision page home-faults-design (T5, T6 design); (2) OK for one more fix round on T3 (blocker Y1, small); (3) yes to apply the cloud database change and merge the cloud branch (T1+T4 together, so give-up records never show on the AI pages before the filter is live).",
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
@@ -111,15 +111,15 @@
     },
     {
       "id": "T3",
-      "status": "in_progress",
+      "status": "blocked",
       "branch": "home-faults/T3 (ginnie-agents-private)",
       "worktree": "/srv/ginnie-build/worktrees/hf-agents-T3",
-      "lastCommit": null,
+      "lastCommit": "341c24f",
       "integratedCommit": null,
       "attempt": 1,
-      "verifiedBy": null,
-      "reviewedBy": null,
-      "blockedNote": null
+      "verifiedBy": "evidence/T3.md",
+      "reviewedBy": "reviews/T3-r1..r4.md (all FAIL; r4 after the third fix round)",
+      "blockedNote": "Three fix rounds used. Open blocker Y1 (reviews/T3-r4.md): when a fixed give-up reopens, an older recorded decision (Gilad task done, Nitay answer) still unlocks closing it as not_a_fault without a new recovery. Proposed fix (small): accept a decision only if stamped after the latest give-up (last_seen_at), and clear omer.task and nitay_answer from the live record on reopen; add a test with a reopened record. Needs Nitay OK for a fourth round. Worktree /srv/ginnie-build/worktrees/hf-agents-T3 preserved, branch home-faults/T3 pushed."
     },
     {
       "id": "T4",
