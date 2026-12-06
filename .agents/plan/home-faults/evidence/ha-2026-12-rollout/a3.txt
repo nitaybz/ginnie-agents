@@ -1,0 +1,1 @@
+richard-touil {"ver": "2026.12.0", "image": "sha256:c9919da0a62f34530d1c640e15c4ec145e86360e22c30d6c55fb59304824f6b6", "running": "true", "entities": 192, "unavail": 34, "entries": 28, "bad_entries": ["bluetooth"]}
