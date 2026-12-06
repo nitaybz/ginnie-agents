@@ -5,7 +5,7 @@
   "controllerSessionId": "5424f630-d1f1-4534-af7c-03d45eb1a6f7",
   "controllerClaimedAt": "2026-12-02T11:52:08.032Z",
   "integrationBranch": "milestone/home-faults",
-  "specSha256": "e501f24f5b323466c31955eb9f641ba83ee3bca8fe37e80d188763094d1c0ef4",
+  "specSha256": "2eecfcf10e55c663e8824bf448ff83cff87fb83f5338a1fed6587ca03ca224be",
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
   "currentWave": 2,
@@ -121,6 +121,20 @@
         "R5"
       ],
       "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-06T14:31:55.189Z",
+      "decision": "SPEC amended by the owner (2026-12-06, relayed verbatim by ginnie-ai#111): R2 customer step goes through Ginnie AI WhatsApp as a reply from support, never through Gilad; new R9 and A9 (support conversation through Ginnie AI, 24h template); R6 honors customer_notice. T6 now covers R9; T3 customer route changes (T3 already blocked, fix round 4 pending Nitay). Design page item 9 answered by this; replaced by R9 design items.",
+      "reason": "explicit owner change",
+      "affects": [
+        "R2",
+        "R6",
+        "R9",
+        "A9",
+        "T3",
+        "T6"
+      ],
+      "costIfWrong": "medium"
     }
   ],
   "tasks": [
@@ -194,7 +208,7 @@
       "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": "Design page home-faults-design published 2026-12-02 (items 1-4 for T5, 5-8 for T6); build waits for Nitay answers (A5)."
+      "blockedNote": "R6+R9 design on page home-faults-design; build waits for Nitay answers (A5, A9)."
     },
     {
       "id": "T7",

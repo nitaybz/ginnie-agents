@@ -20,7 +20,7 @@ Repos: ginnie-cloud (database change, AutoFix page), ginnie-agents (Omer), ginni
 - **verify:** Omer's test suite.
 
 ## T3: Omer owns the queue
-- **depends on:** T1, T2
+- **depends on:** T1, T2 (its customer step uses the T6 channel once built; until then a customer-needed fault waits with Omer, never goes to Gilad)
 - **satisfies:** R2, R3, R4, R5a, A2, A4
 - **outcome:** Omer's scans read new records, sort and route them, open Studio chats with standing instructions per kind (AI rule for ginnie-ai chats, the safe-actions list for home repair chats), group similar faults and send repeats to Nitay, verify before closing and write the outcome.
 - **scope:** `agents/omer/PROMPT.md`, `AGENT.md`, `schedules.json`, a new skill folder for the queue with its scripts and tests; `studio-tasks` reused, not copied.
@@ -42,11 +42,11 @@ Repos: ginnie-cloud (database change, AutoFix page), ginnie-agents (Omer), ginni
 - **satisfies:** R5b, A5
 - **outcome:** A decision page for Nitay with the measured picture (which connections give up most, on how many homes) and design options; build only what he picks.
 
-## T6: Ginnie tells the customer (design, then build)
+## T6: Ginnie tells the customer, and support talks with the customer through Ginnie (design, then build)
 - **depends on:** T1
-- **satisfies:** R6, A5, A6
-- **outcome:** A decision page with the message wording rules, examples in two languages, and how it reaches the customer; then built in ginnie-ai after his answer.
-- **constraints:** RULE 0 and all ginnie-ai rules; release needs Nitay's yes.
+- **satisfies:** R6, R9, A5, A6, A9
+- **outcome:** A decision page with the message wording rules, examples in two languages, how a support case is attached to the customer's conversation, how Ginnie decides a message relates to it, what goes back to Omer, what the customer sees, and the out-of-window template wording; then built in ginnie-ai (and Omer's side of the channel) after his answers.
+- **constraints:** RULE 0 and all ginnie-ai rules; customer_notice marker honored; the template's wording and Meta registration, and the release, each need Nitay's yes.
 
 ## T7: Go live
 - **depends on:** T1 to T6
