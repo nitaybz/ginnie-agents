@@ -26,13 +26,39 @@ const MODEL_DIR = path.join(WHISPER_REPO, "models");
 // Nitay 2026-11-09: voice notes are mostly Hebrew. ivrit.ai's Hebrew
 // large-v3-turbo (quantized q5_0, ~570 MB) when present, else the stock small model.
 const MODEL_NAMES = ["ggml-ivrit-large-v3-turbo-q5_0.bin", "ggml-ivrit-large-v3-turbo.bin", "ggml-small.bin"];
+// 2026-12-07: the Hebrew model writes any other language as Hebrew letters (French, English, Russian and
+// Arabic all came out as nonsense). "auto" detects the language with a multilingual model first; only
+// Hebrew goes to the Hebrew model. Optional: without one of these, "auto" behaves as before.
+const MULTILINGUAL_NAMES = ["ggml-large-v3-turbo-q5_0.bin", "ggml-large-v3-turbo.bin", "ggml-small.bin"];
 
-export function pickWhisperModel(dir: string, exists: (p: string) => boolean = fs.existsSync): string | null {
-	for (const n of MODEL_NAMES) {
+type Exists = (p: string) => boolean;
+
+function firstExisting(dir: string, names: string[], exists: Exists): string | null {
+	for (const n of names) {
 		const p = path.join(dir, n);
 		if (exists(p)) return p;
 	}
 	return null;
+}
+
+export function pickWhisperModel(dir: string, exists: Exists = fs.existsSync): string | null {
+	return firstExisting(dir, MODEL_NAMES, exists);
+}
+
+/** A model that is not tuned to one language, or null. */
+export function multilingualModel(dir: string, exists: Exists = fs.existsSync): string | null {
+	return firstExisting(dir, MULTILINGUAL_NAMES, exists);
+}
+
+/** Hebrew: the Hebrew model. Anything else (or unknown): the multilingual one when there is one. */
+export function modelForLanguage(lang: string | null, dir: string, exists: Exists = fs.existsSync): string | null {
+	if (lang === "he") return pickWhisperModel(dir, exists);
+	return multilingualModel(dir, exists) || pickWhisperModel(dir, exists);
+}
+
+export function parseDetectedLanguage(output: string): string | null {
+	const m = /auto-detected language:\s*([a-z]{2,3})\b/.exec(output);
+	return m ? m[1] : null;
 }
 
 /**
@@ -74,15 +100,21 @@ export function whisperReady(): boolean {
 
 /** Transcribe audio bytes (any format ffmpeg reads). null when whisper is missing or fails. */
 export async function transcribeBuffer(audio: Buffer, opts: { language?: string } = {}): Promise<string | null> {
+	return (await transcribeDetailed(audio, opts)).text;
+}
+
+/** Like transcribeBuffer, with the language used ("auto" = detected first; null when unknown). */
+export async function transcribeDetailed(audio: Buffer, opts: { language?: string } = {}): Promise<{ text: string | null; language: string | null }> {
+	const none = { text: null, language: null };
 	const bin = findBinary();
-	const model = pickWhisperModel(MODEL_DIR);
-	if (!bin || !model) {
+	const asked = opts.language || "auto";
+	if (!bin || !pickWhisperModel(MODEL_DIR)) {
 		warnMissing();
-		return null;
+		return none;
 	}
 	if (audio.length > MAX_AUDIO_BYTES) {
 		console.error(`[transcribe] audio too large (${audio.length} bytes, cap ${MAX_AUDIO_BYTES})`);
-		return null;
+		return none;
 	}
 	const id = crypto.randomBytes(8).toString("hex");
 	const audioPath = path.join(os.tmpdir(), `ginnie-voice-${id}.audio`);
@@ -91,12 +123,16 @@ export async function transcribeBuffer(audio: Buffer, opts: { language?: string 
 		try {
 			fs.writeFileSync(audioPath, audio);
 			await convertToWav(audioPath, wavPath);
-			const seconds = await durationOf(wavPath);
-			const text = await runWhisper(bin, model, wavPath, audioContextFor(seconds), opts.language || "auto");
-			return text.trim() || null;
+			const ctx = audioContextFor(await durationOf(wavPath));
+			let lang: string | null = asked === "auto" ? null : asked;
+			const detector = multilingualModel(MODEL_DIR);
+			if (asked === "auto" && detector) lang = await detectLanguage(bin, detector, wavPath);
+			const model = asked === "auto" && detector ? modelForLanguage(lang, MODEL_DIR) : pickWhisperModel(MODEL_DIR);
+			const text = await runWhisper(bin, model as string, wavPath, ctx, lang || "auto");
+			return { text: text.trim() || null, language: lang };
 		} catch (e) {
 			console.error("[transcribe] failed:", (e as Error).message);
-			return null;
+			return none;
 		} finally {
 			try { fs.unlinkSync(audioPath); } catch {}
 			try { fs.unlinkSync(wavPath); } catch {}
@@ -154,6 +190,21 @@ async function durationOf(wavPath: string): Promise<number> {
 	}
 }
 
+/**
+ * The spoken language by the multilingual model, null when it cannot tell (then "auto" decodes).
+ * Always the full 30 s window: with the short-clip audio context it called French and Hebrew English
+ * (2026-12-07). No `-np`: whisper prints the detected language as one of those prints.
+ */
+async function detectLanguage(bin: string, model: string, wavPath: string): Promise<string | null> {
+	const args = ["-m", model, "-f", wavPath, "-l", "auto", "-dl", "-t", WHISPER_THREADS];
+	try {
+		return parseDetectedLanguage(await run(bin, args, { timeoutMs: TOOL_TIMEOUT_MS, both: true }));
+	} catch (e) {
+		console.error("[transcribe] language detection failed:", (e as Error).message);
+		return null;
+	}
+}
+
 async function runWhisper(bin: string, model: string, wavPath: string, audioCtx: number, lang: string): Promise<string> {
 	// `-otxt` writes <wav>.txt next to the input; `-nt` suppresses timestamps.
 	// Language: "he" for WhatsApp (office chats are Hebrew), "auto" elsewhere.
@@ -171,7 +222,7 @@ async function runWhisper(bin: string, model: string, wavPath: string, audioCtx:
 	return out;
 }
 
-interface RunOpts { cwd?: string; timeoutMs?: number; }
+interface RunOpts { cwd?: string; timeoutMs?: number; /** resolve with stdout + stderr */ both?: boolean; }
 
 function run(cmd: string, args: string[], opts: RunOpts = {}): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -187,7 +238,7 @@ function run(cmd: string, args: string[], opts: RunOpts = {}): Promise<string> {
 		child.on("error", (e) => { if (timer) clearTimeout(timer); reject(e); });
 		child.on("close", (code) => {
 			if (timer) clearTimeout(timer);
-			if (code === 0) resolve(stdout);
+			if (code === 0) resolve(opts.both ? `${stdout}\n${stderr}` : stdout);
 			else reject(new Error(`${cmd} exited ${code}: ${stderr.trim().slice(0, 500)}`));
 		});
 	});

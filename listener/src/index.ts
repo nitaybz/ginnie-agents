@@ -32,7 +32,7 @@ import { FORM_CALLBACK, FormDrafts, FormStore, defaultFormStateFile, formAnswere
 import { startStudioBridge, DEFAULT_STUDIO_BRIDGE_PORT } from "./studio-bridge";
 import { listenerConversationRuns } from "./conversation-runs";
 import { WHATSAPP_CURSORS_FILE, WHATSAPP_PENDING_FILE, WhatsAppTrigger, fetchMedia, mediaUrl, settleHanded, type WakeItem } from "./whatsapp-trigger";
-import { transcribeBuffer, whisperReady } from "./transcribe";
+import { transcribeBuffer, transcribeDetailed, whisperReady } from "./transcribe";
 import { getKnownUsersFor } from "./users";
 import { AGENT_TURNS_FILE, AgentTurns, BotEventSeen } from "./bot-allow";
 import { passesSenderPolicy, resolveInbound, type InboundResult } from "./inbound-gate";
@@ -834,6 +834,8 @@ function startSlackHeartbeat(agentName: string, receiver: SocketModeReceiver): v
 		startStudioBridge({
 			port: studioBridgePort,
 			converse: (agent, conversation, message, profile) => conversationRuns.deliver(agent, conversation, message, profile),
+			// Voice notes from chat hosts (Sally's and Shai's): language detected, same queue as WhatsApp's.
+			transcribe: (audio) => transcribeDetailed(audio, { language: "auto" }),
 		});
 		console.log(`   Studio bridge listening on 127.0.0.1:${studioBridgePort}`);
 	} catch (err) {

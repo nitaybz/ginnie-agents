@@ -39,6 +39,9 @@ const MAX_BODY_BYTES = 256 * 1024;
  */
 export const MAX_CONVERSE_MESSAGE_BYTES = 100 * 1024;
 
+/** Largest voice note POST /studio/transcribe takes (transcribe.ts refuses more anyway). */
+export const MAX_TRANSCRIBE_AUDIO_BYTES = 25 * 1024 * 1024;
+
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 
 export const DEFAULT_KEY_FILE = path.join(REPO_ROOT, "data", "studio-bridge", "key");
@@ -55,6 +58,12 @@ export interface StudioBridgeOptions {
 	 * that does not have it, and the caller keeps its old path.
 	 */
 	converse?: (agent: AgentConfig, conversation: string, message: string, profile?: string) => Delivery;
+	/**
+	 * POST /studio/transcribe: raw audio bytes in, `{text, language}` out (text null = could not be
+	 * transcribed). Lets a host process (a chat host with no model) use the listener's one whisper queue.
+	 * Absent = 404.
+	 */
+	transcribe?: (audio: Buffer) => Promise<{ text: string | null; language: string | null }>;
 }
 
 /** Reads the installed key, or null when there is not a usable one. */
@@ -89,6 +98,10 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 }
 
 function readBody(req: http.IncomingMessage): Promise<string | null> {
+	return readRaw(req, MAX_BODY_BYTES).then((b) => (b === null ? null : b.toString("utf8")));
+}
+
+function readRaw(req: http.IncomingMessage, MAX_BODY_BYTES: number): Promise<Buffer | null> {
 	return new Promise((resolve) => {
 		let size = 0;
 		const chunks: Buffer[] = [];
@@ -104,7 +117,7 @@ function readBody(req: http.IncomingMessage): Promise<string | null> {
 			chunks.push(chunk);
 		});
 		req.on("end", () => {
-			if (!aborted) resolve(Buffer.concat(chunks).toString("utf8"));
+			if (!aborted) resolve(Buffer.concat(chunks));
 		});
 		req.on("error", () => {
 			if (!aborted) {
@@ -197,7 +210,37 @@ export function startStudioBridge(options: StudioBridgeOptions = {}): http.Serve
 			return;
 		}
 
+		if (req.method === "POST" && url === "/studio/transcribe" && options.transcribe) {
+			await handleTranscribe(req, res, options.transcribe);
+			return;
+		}
+
 		sendJson(res, 404, { error: "not_found" });
+	}
+
+	// The audio and its transcript are a customer's words: neither is logged, only sizes.
+	async function handleTranscribe(
+		req: http.IncomingMessage,
+		res: http.ServerResponse,
+		transcribe: NonNullable<StudioBridgeOptions["transcribe"]>,
+	): Promise<void> {
+		const audio = await readRaw(req, MAX_TRANSCRIBE_AUDIO_BYTES);
+		if (audio === null) {
+			sendJson(res, 413, { error: "too_large" });
+			return;
+		}
+		if (!audio.length) {
+			sendJson(res, 400, { error: "bad_request" });
+			return;
+		}
+		let out: { text: string | null; language: string | null } = { text: null, language: null };
+		try {
+			out = await transcribe(audio);
+		} catch (err) {
+			console.error(`[studio-bridge] transcribe failed: ${err instanceof Error ? err.name : "error"}`);
+		}
+		console.log(`[studio-bridge] transcribe ${audio.length} bytes: ${out.text ? `${out.text.length} chars, ${out.language || "?"}` : "no text"}`);
+		sendJson(res, 200, { text: out.text || null, language: out.text ? out.language || null : null });
 	}
 
 	// The body carries a conversation's text (names, phone numbers): it is
