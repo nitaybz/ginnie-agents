@@ -1,15 +1,15 @@
 {
   "slug": "home-faults",
   "mode": "waves",
-  "status": "executing",
+  "status": "awaiting_user",
   "controllerSessionId": "5424f630-d1f1-4534-af7c-03d45eb1a6f7",
   "controllerClaimedAt": "2026-12-07T11:12:25.049Z",
   "integrationBranch": "milestone/home-faults",
   "specSha256": "1ac76822a44b8b417c7a87013fdaeb6459166a844fecdfd27899d07da08777a9",
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
-  "currentWave": 2,
-  "statusNote": "Design answered; T3 fix round 4 and the database+cloud go-live still wait for Nitay.",
+  "currentWave": 3,
+  "statusNote": "Wave 3 closed (T4, T5, T8 done). Waiting on Nitay: item 17 on home-faults-design (rule for a second message), a fourth fix round for T3, and the yes to put the database and the cloud page live. Next without him: A9b measurement (reply-or-new-request question) for T6.",
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
@@ -159,6 +159,15 @@
         "R10"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-07T11:37:40.454Z",
+      "decision": "T5 minor recorded: a chat that opened but whose link failed to save, retried after the home count changed, could open a second chat (needs a database failure at that moment).",
+      "reason": "review r2 minor",
+      "affects": [
+        "R5b"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
@@ -212,14 +221,14 @@
     },
     {
       "id": "T5",
-      "status": "in_progress",
+      "status": "done",
       "branch": "home-faults/T5 (ginnie-cloud, ginnie-agents-private)",
       "worktree": "/srv/ginnie-build/worktrees/hf-cloud, /srv/ginnie-build/worktrees/hf-agents-T5",
-      "lastCommit": "cloud e88820ecf / omer ad6b2f4",
-      "integratedCommit": null,
+      "lastCommit": "cloud e88820ecf / omer 2d19386",
+      "integratedCommit": "pushed on home-faults/T5 in ginnie-cloud and ginnie-agents-private; apply, merge and switch-on are T7 steps",
       "attempt": 1,
-      "verifiedBy": null,
-      "reviewedBy": null,
+      "verifiedBy": "evidence/T5.md",
+      "reviewedBy": "reviews/T5-r1.md (FAIL), reviews/T5-r2.md (PASS)",
       "blockedNote": null
     },
     {
