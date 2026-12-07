@@ -239,12 +239,12 @@
     },
     {
       "id": "T8",
-      "status": "pending",
-      "branch": null,
-      "worktree": null,
-      "lastCommit": null,
+      "status": "in_progress",
+      "branch": "home-faults/T8 (ginnie-pc)",
+      "worktree": "/srv/ginnie-build/worktrees/hf-pc",
+      "lastCommit": "059fd80f",
       "integratedCommit": null,
-      "attempt": 0,
+      "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
       "blockedNote": null
