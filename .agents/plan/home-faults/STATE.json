@@ -1,15 +1,15 @@
 {
   "slug": "home-faults",
   "mode": "waves",
-  "status": "awaiting_user",
+  "status": "executing",
   "controllerSessionId": "5424f630-d1f1-4534-af7c-03d45eb1a6f7",
-  "controllerClaimedAt": "2026-12-07T11:12:25.049Z",
+  "controllerClaimedAt": "2026-12-07T15:42:49.395Z",
   "integrationBranch": "milestone/home-faults",
-  "specSha256": "1ac76822a44b8b417c7a87013fdaeb6459166a844fecdfd27899d07da08777a9",
+  "specSha256": "a57837bbdc83738b31efe9ddd5752431cc8a11517be25f45f081779a5700d168",
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
   "currentWave": 3,
-  "statusNote": "Wave 3 closed (T4, T5, T8 done). Waiting on Nitay: item 17 on home-faults-design (rule for a second message), a fourth fix round for T3, and the yes to put the database and the cloud page live. Next without him: A9b measurement (reply-or-new-request question) for T6.",
+  "statusNote": "Executing owner yeses of 2026-12-07: production apply + cloud merge (T1, T4, T5), T3 fix round 4, then T4 runtime half and T9 dashboard design.",
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
@@ -179,6 +179,19 @@
         "T6"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-07T15:42:49.395Z",
+      "decision": "Spec amended (owner 2026-12-07): R6 tells only Studio-fixed faults, 24h second-message approval and per-home rate flag; new R11/A11 (AutoFix page = full picture of Omer work), plan T9. Owner yes: T3 fourth fix round; production apply of the cloud database change and cloud merge.",
+      "reason": "owner answers relayed verbatim by ginnie-ai#111",
+      "affects": [
+        "R6",
+        "R11",
+        "T3",
+        "T7",
+        "T9"
+      ],
+      "costIfWrong": "medium"
     }
   ],
   "tasks": [
@@ -276,6 +289,18 @@
       "attempt": 1,
       "verifiedBy": "evidence/T8.md",
       "reviewedBy": "reviews/T8-r1.md (FAIL), reviews/T8-r2.md (PASS)",
+      "blockedNote": null
+    },
+    {
+      "id": "T9",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
       "blockedNote": null
     }
   ]

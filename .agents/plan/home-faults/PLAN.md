@@ -57,7 +57,15 @@ Repos: ginnie-cloud (database change, AutoFix page), ginnie-agents (Omer), ginni
 - **verify:** ginnie-pc tests; a replay of the gideon-kaempfer sequence in a test.
 - **constraints:** customer boxes read-only; release needs Nitay's yes.
 
+## T9: The AutoFix page shows Omer's whole work
+- **depends on:** T1, T4, T5
+- **satisfies:** R11, A11
+- **outcome:** The cloud AutoFix page holds the full picture of R11 in one place: fault list with full history, Studio hand-offs and links, solved and unsolved by whom, breakdowns by kind, outcome, home and integration, trends over time, fleet studies, box auto-fix episodes, customer messages and replies (as they come with T6), repeats sent to Nitay, and the two waiting queues.
+- **scope:** ginnie-cloud `apps/cloud/src/pages/autofix/` and the data it needs (views or functions in a migration if needed); following the page's patterns.
+- **verify:** cloud tests and build; every number checked against SQL; Nitay sees it in a real browser.
+- **constraints:** merging to ginnie-cloud main deploys: needs Nitay's yes; a database change needs his yes.
+
 ## T7: Go live
-- **depends on:** T1 to T6, T8
+- **depends on:** T1 to T6, T8, T9
 - **satisfies:** A8 and the finish boundary
 - **outcome:** Each production step done after Nitay's yes, verified, worktrees cleaned.
