@@ -168,6 +168,17 @@
         "R5b"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-07T15:05:35.455Z",
+      "decision": "Owner rule (relayed by ginnie-ai#111): Ginnie is masculine in Hebrew (ג׳יני הוא, בודק, ענה; never היא). Applies to every Hebrew text: lines to Nitay, the design page (fixed), customer messages and the support template (T6).",
+      "reason": "owner note",
+      "affects": [
+        "R6",
+        "R9",
+        "T6"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
