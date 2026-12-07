@@ -45,10 +45,19 @@ Repos: ginnie-cloud (database change, AutoFix page), ginnie-agents (Omer), ginni
 ## T6: Ginnie tells the customer, and support talks with the customer through Ginnie (design, then build)
 - **depends on:** T1
 - **satisfies:** R6, R9, A5, A6, A9
+- **steps before build:** measure the expected customer message volume per home per day and week (A6b) and the reply-or-new-request decision question on real conversations (A9b); bring both to Nitay.
 - **outcome:** A decision page with the message wording rules, examples in two languages, how a support case is attached to the customer's conversation, how Ginnie decides a message relates to it, what goes back to Omer, what the customer sees, and the out-of-window template wording; then built in ginnie-ai (and Omer's side of the channel) after his answers.
 - **constraints:** RULE 0 and all ginnie-ai rules; customer_notice marker honored; the template's wording and Meta registration, and the release, each need Nitay's yes.
 
+## T8: Auto-fix keeps tries for a new big outage
+- **depends on:** none
+- **satisfies:** R10, A10
+- **outcome:** In ginnie-pc, a new large outage of a connection opens its own episode with fresh tries even while an older partial episode is open; a partial episode open beyond a limit is reported (a give-up event, so it reaches Omer's queue through the fault records) instead of holding the tries silently.
+- **scope:** ginnie-pc auto-fix (`ghEntityMonitorService` / `autofixEpisodeEngine`) and its tests; worktree from origin/main.
+- **verify:** ginnie-pc tests; a replay of the gideon-kaempfer sequence in a test.
+- **constraints:** customer boxes read-only; release needs Nitay's yes.
+
 ## T7: Go live
-- **depends on:** T1 to T6
+- **depends on:** T1 to T6, T8
 - **satisfies:** A8 and the finish boundary
 - **outcome:** Each production step done after Nitay's yes, verified, worktrees cleaned.

@@ -1,15 +1,15 @@
 {
   "slug": "home-faults",
   "mode": "waves",
-  "status": "awaiting_user",
+  "status": "executing",
   "controllerSessionId": "5424f630-d1f1-4534-af7c-03d45eb1a6f7",
-  "controllerClaimedAt": "2026-12-02T11:52:08.032Z",
+  "controllerClaimedAt": "2026-12-07T11:12:25.049Z",
   "integrationBranch": "milestone/home-faults",
-  "specSha256": "2eecfcf10e55c663e8824bf448ff83cff87fb83f5338a1fed6587ca03ca224be",
+  "specSha256": "1ac76822a44b8b417c7a87013fdaeb6459166a844fecdfd27899d07da08777a9",
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
   "currentWave": 2,
-  "statusNote": "Waiting on Nitay: (1) answers on decision page home-faults-design (T5, T6 design); (2) OK for one more fix round on T3 (blocker Y1, small); (3) yes to apply the cloud database change and merge the cloud branch (T1+T4 together, so give-up records never show on the AI pages before the filter is live). Also item 10 on the page: whether to add the auto-fix budget bug to the plan.",
+  "statusNote": "Design answered; T3 fix round 4 and the database+cloud go-live still wait for Nitay.",
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
@@ -135,6 +135,21 @@
         "T6"
       ],
       "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-07T11:12:25.049Z",
+      "decision": "Owner answered every item on home-faults-design (2026-12-07). Spec amended in one commit: answers recorded verbatim, R10/A10 (auto-fix tries for a new big outage, item 10 yes), A6b (measure message volume before R6 sending, item 6), A9b (measure the reply-or-new-request question before R9 matching, item 11); non-goal narrowed to except R10; plan T8 added, T6 gets the two measurement steps. Item 7 final = immediately except 22:00-08:00. Item 15 = 7 days then to Nitay, never closes by itself. Item 16 = wording approved for the Meta template.",
+      "reason": "owner answers",
+      "affects": [
+        "R5b",
+        "R6",
+        "R9",
+        "R10",
+        "T5",
+        "T6",
+        "T8"
+      ],
+      "costIfWrong": "medium"
     }
   ],
   "tasks": [
@@ -188,7 +203,7 @@
     },
     {
       "id": "T5",
-      "status": "in_progress",
+      "status": "pending",
       "branch": null,
       "worktree": null,
       "lastCommit": null,
@@ -196,7 +211,7 @@
       "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": "Design page home-faults-design published 2026-12-02 (items 1-4 for T5, 5-8 for T6); build waits for Nitay answers (A5)."
+      "blockedNote": null
     },
     {
       "id": "T6",
@@ -208,10 +223,22 @@
       "attempt": 1,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": "R6+R9 design on page home-faults-design; build waits for Nitay answers (A5, A9)."
+      "blockedNote": "Design answered. Next: A6b volume measurement and A9b decision-question measurement, both to Nitay before building R6 sending and R9 matching."
     },
     {
       "id": "T7",
+      "status": "pending",
+      "branch": null,
+      "worktree": null,
+      "lastCommit": null,
+      "integratedCommit": null,
+      "attempt": 0,
+      "verifiedBy": null,
+      "reviewedBy": null,
+      "blockedNote": null
+    },
+    {
+      "id": "T8",
       "status": "pending",
       "branch": null,
       "worktree": null,
