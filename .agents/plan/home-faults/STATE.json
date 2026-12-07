@@ -150,6 +150,15 @@
         "T8"
       ],
       "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-07T11:26:58.918Z",
+      "decision": "T8 minors recorded: a fleet-silenced connection marks its long-dead devices reported without queuing them (known connection); an episode that closes with newly long-dead devices while a reload fixed the rest is recorded as a partial give-up without reload credit (narrow).",
+      "reason": "review r2 minors",
+      "affects": [
+        "R10"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
@@ -239,14 +248,14 @@
     },
     {
       "id": "T8",
-      "status": "in_progress",
+      "status": "done",
       "branch": "home-faults/T8 (ginnie-pc)",
       "worktree": "/srv/ginnie-build/worktrees/hf-pc",
-      "lastCommit": "059fd80f",
-      "integratedCommit": null,
+      "lastCommit": "a044d1bd",
+      "integratedCommit": "a044d1bd pushed on home-faults/T8 (ginnie-pc); release is a T7 step",
       "attempt": 1,
-      "verifiedBy": null,
-      "reviewedBy": null,
+      "verifiedBy": "evidence/T8.md",
+      "reviewedBy": "reviews/T8-r1.md (FAIL), reviews/T8-r2.md (PASS)",
       "blockedNote": null
     }
   ]
