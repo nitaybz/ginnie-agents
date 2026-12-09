@@ -299,7 +299,7 @@
       "attempt": 0,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": "Done: database applied and verified, cloud merged (PR 502) and checked in a real browser. Left: merging Omer (home-faults/T5 in ginnie-agents-private) to live and switching the fault-queue routine on (Nitay yes), a ginnie-pc release for T8 (Nitay yes), T6 and T9."
+      "blockedNote": "Done 2026-12-09: database, cloud, Omer live + routine on, ginnie-pc 2.12.34 canary + fleet + target (evidence/T7-db-apply.md, evidence/T7-golive.md). Left: T6 and T9 go-live, worktree cleanup."
     },
     {
       "id": "T8",
@@ -307,7 +307,7 @@
       "branch": "home-faults/T8 (ginnie-pc)",
       "worktree": "/srv/ginnie-build/worktrees/hf-pc",
       "lastCommit": "a044d1bd",
-      "integratedCommit": "a044d1bd pushed on home-faults/T8 (ginnie-pc); release is a T7 step",
+      "integratedCommit": "released v2.12.34 (ginnie-pc main 40131250), fleet updated 2026-12-09",
       "attempt": 1,
       "verifiedBy": "evidence/T8.md",
       "reviewedBy": "reviews/T8-r1.md (FAIL), reviews/T8-r2.md (PASS)",
