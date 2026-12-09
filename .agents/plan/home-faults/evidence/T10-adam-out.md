@@ -14,3 +14,7 @@ Commit a8da3c0. A message typed below the questions in Nitay's DM goes only to t
 
 ## Fix round 3 (reviews/T10-r3.md FAIL: an answer Omer replied under became a thread parent and was skipped)
 Commit 2777b6b. A message counts when it has no thread or starts its own (thread_ts equal to its ts); only replies inside a thread are skipped. Test with a thread-starting answer (fails on the previous helper). All suites 584 pass.
+
+## Review r4: PASS (reviews/T10-r4.md). Live
+- live fast-forwarded to 2777b6b at 2026-12-09 15:16 UTC, then 93b8980 (the fault-queue routine names the one-time --first study for each of the four Nitay named; the 16:45 and 17:15 runs skipped it).
+- The 17:15 IST run started 66 s before the change landed (old code): it closed wyoming, tuya_local, webostv as fixed (Studio reported FIXED; verdicts say the fixes await a release) and sent 3 result lines through Adam. Runs from 17:45 use the direct path.
