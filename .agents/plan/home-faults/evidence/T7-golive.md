@@ -10,3 +10,4 @@
 - home-faults/T8 rebased on origin/main 3658d239 (v2.12.33), npm test 4089 pass; release commit 40131250 pushed to main, tag v2.12.34, GitHub release https://github.com/ginnie-smart/ginnie-pc/releases/tag/v2.12.34.
 - Canary nitay-bz: device_commands b0d2303c done 14:46:35 UTC, currentVersion 2.12.34, online. On the box (read-only SSH): ginnie-pc online 2.12.34, no new restarts after the update, no auto-fix errors, episodes from before the update loaded.
 - Fleet: 46 update commands sent (entitled or no entitlement data, not -pre-), 39 skipped (enforcing, no software_updates), 1 already at 2.12.34 (the canary). Catch-up target panel 2.12.33 -> 2.12.34.
+- Result after 7 minutes (2026-12-09): 36 done (all online homes, the canary included), 0 errors; 11 pending, all offline (9 unprovisioned raw-id boxes, silighting-petah-tikva, yaniv-morsiano). The hourly catch-up updates them when they come back (target 2.12.34).
