@@ -192,6 +192,18 @@
         "T9"
       ],
       "costIfWrong": "medium"
+    },
+    {
+      "at": "2026-12-09T12:17:12.920Z",
+      "decision": "found_by added to the fault record before the production apply (owner: who found each fault, stored as a field). Production apply done 2026-12-09; verification in evidence/T7-db-apply.md.",
+      "reason": "owner addition and yes",
+      "affects": [
+        "R1",
+        "R7",
+        "R11",
+        "T7"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
@@ -269,7 +281,7 @@
     },
     {
       "id": "T7",
-      "status": "pending",
+      "status": "in_progress",
       "branch": null,
       "worktree": null,
       "lastCommit": null,
@@ -277,7 +289,7 @@
       "attempt": 0,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": null
+      "blockedNote": "DB applied 2026-12-09; cloud PR 502 open; then T4 runtime half; Omer live merge and routine switch-on still need their own yes after T3 and T6."
     },
     {
       "id": "T8",
