@@ -9,7 +9,7 @@
   "specApprovedAt": "2026-12-02 (owner yes in chat ginnie-ai#111; answers on decision page home-faults-plan)",
   "finishBoundary": "All parts merged and live after Nitay's yes on each production step; R5b and R6 built only after their design pages are answered.",
   "currentWave": 3,
-  "statusNote": "Executing owner yeses of 2026-12-07: production apply + cloud merge (T1, T4, T5), T3 fix round 4, then T4 runtime half and T9 dashboard design.",
+  "statusNote": "Production done for the database and the cloud page. Next: T9 dashboard design (R11), T6 measurement (A9b), then ask Nitay for the Omer switch-on and the ginnie-pc release.",
   "decisions": [
     {
       "at": "2026-12-02T11:52:08.032Z",
@@ -263,7 +263,7 @@
       "attempt": 1,
       "verifiedBy": "evidence/T4.md",
       "reviewedBy": "reviews/T4-r1.md (FAIL), reviews/T4-r2.md (PASS)",
-      "blockedNote": "A7 runtime half (real browser on the cloud, one-week numbers vs SQL) runs in T7 right after the database apply."
+      "blockedNote": "Runtime half done 2026-12-09: real browser on the live cloud, page numbers equal SQL (evidence/T7-db-apply.md). Omer Sunday line goes live with the Omer merge (T7)."
     },
     {
       "id": "T5",
@@ -299,7 +299,7 @@
       "attempt": 0,
       "verifiedBy": null,
       "reviewedBy": null,
-      "blockedNote": "DB applied 2026-12-09; cloud PR 502 open; then T4 runtime half; Omer live merge and routine switch-on still need their own yes after T3 and T6."
+      "blockedNote": "Done: database applied and verified, cloud merged (PR 502) and checked in a real browser. Left: merging Omer (home-faults/T5 in ginnie-agents-private) to live and switching the fault-queue routine on (Nitay yes), a ginnie-pc release for T8 (Nitay yes), T6 and T9."
     },
     {
       "id": "T8",

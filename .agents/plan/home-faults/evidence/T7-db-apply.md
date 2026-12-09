@@ -23,3 +23,9 @@ ROLLED BACK  | fake give-up without its connection refused | wrong found_by refu
 
 ## Cloud merge
 PR https://github.com/ginnie-smart/ginnie-cloud/pull/502 (branch home-faults/T5 rebased on main 149789f2b; suite 281 files / 3165 tests, typecheck 0).
+
+## Cloud merge and runtime check (2026-12-09)
+- PR 502: CI validate, SQL (entitlements + RLS), SQL (iCount), Edge functions (Deno), both Cloudflare Pages: pass. Merged, merge commit e3ec0ed579f7fb9f53e49fd4c60b9bb18296dd44. The deployed bundle (/assets/index-6deU4Cq3.js) contains fault_record_counts.
+- Real browser (headless Chromium, signed in as qa-staff through qa-auth; token kept in a private file, deleted after): https://cloud.ginnie.co.il/auto-fix?tab=faults on desktop 1440x1000 and phone 390x844, no console errors. Screens: evidence/screens/faults-desktop.png, faults-phone.png, integrations-desktop.png.
+- Page vs SQL, last 30 days: page reported 51, fixed by itself 0, in Studio 9, by Gilad 0, waiting for Nitay 0, waiting for the customer 0; who found it ai 1 / customer 33 / dreamer 17; by kind AI 18 (Studio 9, not a fault 1, open 8), unsorted 33 (closed without details 16, open 17).
+  SQL fault_record_counts(now()-30d, now()) by found_by: ai 1, customer 33, dreamer 17, total 51. Direct SQL on ai_issues: ai 18 (fixed_in_studio 9, not_a_fault 1, closed_unrecorded 0, open 8), unsorted 33 (closed_unrecorded 16, open 17), total 51. All equal.
