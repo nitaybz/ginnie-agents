@@ -204,6 +204,16 @@
         "T7"
       ],
       "costIfWrong": "low"
+    },
+    {
+      "at": "2026-12-09T12:20:38.261Z",
+      "decision": "T3 r5 minors recorded: Omer can record an answer for Nitay without a reply having arrived; any recorded answer unlocks the close or the fix chat whatever it says; the Gilad task must be open on the Fleet board but is not checked to be about this fault. Fixed: unreadable times fail closed.",
+      "reason": "review r5",
+      "affects": [
+        "R2",
+        "R4"
+      ],
+      "costIfWrong": "low"
     }
   ],
   "tasks": [
@@ -233,15 +243,15 @@
     },
     {
       "id": "T3",
-      "status": "in_progress",
+      "status": "done",
       "branch": "home-faults/T3 (ginnie-agents-private)",
       "worktree": "/srv/ginnie-build/worktrees/hf-agents-T3",
-      "lastCommit": "341c24f",
-      "integratedCommit": null,
+      "lastCommit": "eb88581",
+      "integratedCommit": "eb88581 pushed on home-faults/T3 (ginnie-agents-private), merged into home-faults/T5 10ff94c; merge to live and switch-on are T7 steps",
       "attempt": 2,
       "verifiedBy": "evidence/T3.md",
-      "reviewedBy": "reviews/T3-r1..r4.md (all FAIL; r4 after the third fix round)",
-      "blockedNote": "Fourth fix round (owner OK) done, re-review r5 running."
+      "reviewedBy": "reviews/T3-r1..r4.md (FAIL), reviews/T3-r5.md (PASS)",
+      "blockedNote": null
     },
     {
       "id": "T4",
