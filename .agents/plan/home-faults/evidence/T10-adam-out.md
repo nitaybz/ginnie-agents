@@ -11,3 +11,6 @@ Commit 147ee43. checkBugs also reads conversations.history of the DM after the q
 
 ## Fix round 2 (reviews/T10-r2.md FAIL: one reply counted for every open question)
 Commit a8da3c0. A message typed below the questions in Nitay's DM goes only to the latest open question asked before it, across Omer's three tools (profile.peerStateFiles: studio-tasks, fault-chats, fleet-studies); thread replies still go to their question. Escalation: a question not yet relayed goes to Adam once 4 working hours after it was asked or after his last message to it (a reply restarts the clock, never blocks it). PROMPT: relay a message only to the question it really answers. Tests: two open questions across two tools (only the latest gets the answer, the other is escalated once); an unrelated message restarts the clock and the question still reaches Adam once. All suites 583 pass; the new tests fail on the previous helper.
+
+## Fix round 3 (reviews/T10-r3.md FAIL: an answer Omer replied under became a thread parent and was skipped)
+Commit 2777b6b. A message counts when it has no thread or starts its own (thread_ts equal to its ts); only replies inside a thread are skipped. Test with a thread-starting answer (fails on the previous helper). All suites 584 pass.
