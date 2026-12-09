@@ -233,15 +233,15 @@
     },
     {
       "id": "T3",
-      "status": "blocked",
+      "status": "in_progress",
       "branch": "home-faults/T3 (ginnie-agents-private)",
       "worktree": "/srv/ginnie-build/worktrees/hf-agents-T3",
       "lastCommit": "341c24f",
       "integratedCommit": null,
-      "attempt": 1,
+      "attempt": 2,
       "verifiedBy": "evidence/T3.md",
       "reviewedBy": "reviews/T3-r1..r4.md (all FAIL; r4 after the third fix round)",
-      "blockedNote": "Three fix rounds used. Open blocker Y1 (reviews/T3-r4.md): when a fixed give-up reopens, an older recorded decision (Gilad task done, Nitay answer) still unlocks closing it as not_a_fault without a new recovery. Proposed fix (small): accept a decision only if stamped after the latest give-up (last_seen_at), and clear omer.task and nitay_answer from the live record on reopen; add a test with a reopened record. Needs Nitay OK for a fourth round. Worktree /srv/ginnie-build/worktrees/hf-agents-T3 preserved, branch home-faults/T3 pushed."
+      "blockedNote": "Fourth fix round (owner OK) done, re-review r5 running."
     },
     {
       "id": "T4",
