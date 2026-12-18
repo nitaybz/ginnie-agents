@@ -24,6 +24,9 @@ export const DEFAULT_MCP_URL = "https://ginnie-dev.ayu-cirius.ts.net/mcp";
 export const NITAY_SLACK_ID = "U09TE8Y3S10"; // a bot post to a user id lands in that user's DM with the bot
 export const ADAM_SLACK_ID = "U0CB7AFPCJZ"; // Adam relays "for Nitay:" hand-off lines to Nitay's WhatsApp
 export const BASELINE_WINDOW_MS = 24 * 3600 * 1000;
+// Every Studio chat an agent opens runs on Opus 5.5 at high effort, never on whatever model was
+// last picked in Studio (Nitay 2026-12-18: no agent opens a Studio chat on Fable).
+export const STUDIO_CHAT_MODEL = { engine: "claude", model: "claude-opus-5-5", effort: "high" };
 const MAX_INBOX_PAGES = 20;
 const INBOX_PAGE = 100;
 const MAX_ITEM_CHARS = 3000;
@@ -194,7 +197,7 @@ export async function openBug(profile, cfg, stateFile, bug, fetchFn = fetch) {
 	let record = state.bugs.find((b) => b.id === id);
 	if (!record) {
 		const message = profile.buildStudioMessage({ title: bug.title, body: bug.body, slackLink: bug.slack.permalink || `${bug.slack.channel}/${bug.slack.ts}` });
-		const op = await mcpCall(cfg, "create_chat", { projectSlug: bug.project, title: `${profile.titlePrefix}: ${bug.title}`.slice(0, 120), message, idempotencyKey: `${profile.keyPrefix}-${id}` }, fetchFn);
+		const op = await mcpCall(cfg, "create_chat", { projectSlug: bug.project, title: `${profile.titlePrefix}: ${bug.title}`.slice(0, 120), message, idempotencyKey: `${profile.keyPrefix}-${id}`, ...STUDIO_CHAT_MODEL }, fetchFn);
 		const chatId = op.chatId || op.chat?.chatId || null;
 		const rel = op.url || op.chat?.url || (chatId ? `/?chat=${encodeURIComponent(chatId)}` : null);
 		record = {

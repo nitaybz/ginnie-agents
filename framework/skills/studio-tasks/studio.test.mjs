@@ -137,3 +137,12 @@ test("the core is the same file as Omer's (when the agents folder is next to it)
 	omer = src;
 	assert.equal(readFileSync(path.join(HERE, "studio-core.mjs"), "utf8"), readFileSync(omer, "utf8"));
 });
+
+test("every Studio chat is opened on Opus 5.5 at high effort, never on Studio's last picked model (Nitay 2026-12-18)", async () => {
+	const state = path.join(tmp(), "s.json");
+	const f = fakeFetch({ create_chat: () => ({ id: "op1", chatId: "c1", url: "/?chat=c1" }) });
+	const cfg = { mcpUrl: "https://studio.example/mcp", token: "t", origin: "https://studio.example", slackToken: null };
+	await openTask(profileFor("adam"), cfg, state, { project: "ginnie-agents", title: "Fix Y", body: "why" }, f);
+	const args = f.calls.find((c) => c.body?.params?.name === "create_chat").body.params.arguments;
+	assert.deepEqual([args.engine, args.model, args.effort], ["claude", "claude-opus-5-5", "high"]);
+});
