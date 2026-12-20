@@ -362,20 +362,30 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 			if (reset) {
 				warnings.push("inbox: the saved place was older than the 7 days Studio keeps replies; read every reply Studio still has. Run check at least every few days.");
 				// Replies older than 7 days are gone from the inbox. An open task old enough to have lost one,
-				// with nothing left in the inbox, gets Studio's latest words from its chat instead (once per turn).
+				// with nothing left in the inbox, gets Studio's latest words from its chat instead. Marked first,
+				// so a chat that cannot be read now is tried again on the next check.
 				for (const bug of state.bugs) {
 					if (bug.status !== "open" || !bug.chatId || heard.has(bug)) continue;
 					if (bug.openedAt && Date.parse(bug.openedAt) > now - STUDIO_INBOX_KEEP_MS) continue;
-					try {
-						const last = await lastAssistantTurn(cfg, bug.chatId, fetchFn);
-						if (last && last.text && queueItem(bug, { key: `catchup-t${last.turn}`, kind: "catch-up", text: last.text.slice(0, MAX_ITEM_CHARS), at: null })) dirty = true;
-					} catch (e) {
-						warnings.push(`${bug.id}: could not read Studio's latest words in its chat: ${e.message}`);
-					}
+					bug.catchupDue = true;
+					dirty = true;
 				}
 			}
 		} catch (e) {
 			errors.push(`inbox: ${e.message}`);
+		}
+		for (const bug of state.bugs) {
+			if (!bug.catchupDue) continue;
+			if (bug.status !== "open") { delete bug.catchupDue; dirty = true; continue; }
+			try {
+				const last = await lastAssistantTurn(cfg, bug.chatId, fetchFn);
+				if (last && last.text) queueItem(bug, { key: `catchup-t${last.turn}`, kind: "catch-up", text: last.text.slice(0, MAX_ITEM_CHARS), at: null });
+				else warnings.push(`${bug.id}: Studio's older replies expired and its chat has no recent answer to show; open the chat if it matters: ${bug.studioLink || bug.chatId}`);
+				delete bug.catchupDue;
+				dirty = true;
+			} catch (e) {
+				warnings.push(`${bug.id}: could not read Studio's latest words in its chat (tried again next check): ${e.message}`);
+			}
 		}
 	}
 

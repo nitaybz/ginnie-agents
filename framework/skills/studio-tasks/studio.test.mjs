@@ -186,20 +186,45 @@ test("after a reset, an older open task with nothing left in the inbox gets Stud
 	assert.equal(loadState(state).bugs.find((b) => b.id === "old").pending.length, 0);
 });
 
-test("a catch-up read that fails is a warning, and the inbox news still arrives", async () => {
+test("a catch-up read that fails is a warning, the inbox news still arrives, and the next check tries the chat again", async () => {
 	const state = path.join(tmp(), "s.json");
 	seedState(state, [bugRec("old", "c-old", 20), bugRec("hasmsg", "c-msg", 20)]);
 	const cfg = { mcpUrl: "https://studio.example/mcp", token: "t", origin: "https://studio.example", slackToken: null };
+	let readable = false;
 	const f = fakeFetchErr({
 		search_chat_history: () => ({ text: "No matches for: STUDIO-STATUS" }),
 		read_inbox: staleInbox([{ sequence: 800, chatId: "c-msg", text: "kept reply", createdAt: Date.now() - DAY }]),
-		read_chat_history: () => ({ __error: "History is unavailable until this conversation is opened in Studio" }),
+		read_chat_history: (args) => (readable ? history([["USER", "task"], ["ASSISTANT", "Live now."]])(args) : { __error: "History is unavailable until this conversation is opened in Studio" }),
+	});
+	const { checkBugs, loadState } = await import("./studio-core.mjs");
+	const r = await checkBugs(profileFor("adam"), cfg, state, { post: false }, f);
+	assert.deepEqual(r.errors, []);
+	assert.ok(r.warnings.some((w) => /^old: .*tried again/.test(w)));
+	assert.equal(r.news.length, 1);
+	readable = true;
+	const r2 = await checkBugs(profileFor("adam"), cfg, state, { post: false }, f);
+	assert.deepEqual(r2.errors, []);
+	assert.deepEqual(r2.news.find((n) => n.id === "old").items.map((i) => i.text), ["Live now."]);
+	assert.equal(loadState(state).bugs.find((b) => b.id === "old").catchupDue, undefined);
+	const r3 = await checkBugs(profileFor("adam"), cfg, state, { post: false }, f);
+	assert.deepEqual(r3.warnings, []);
+});
+
+test("a chat with no recent Studio answer is named in a warning instead of staying silent", async () => {
+	const state = path.join(tmp(), "s.json");
+	seedState(state, [bugRec("old", "c-old", 20)]);
+	const cfg = { mcpUrl: "https://studio.example/mcp", token: "t", origin: "https://studio.example", slackToken: null };
+	const f = fakeFetchErr({
+		search_chat_history: () => ({ text: "No matches for: STUDIO-STATUS" }),
+		read_inbox: staleInbox([]),
+		read_chat_history: history([["USER", "task"], ["TOOL", "ls"]]),
 	});
 	const { checkBugs } = await import("./studio-core.mjs");
 	const r = await checkBugs(profileFor("adam"), cfg, state, { post: false }, f);
 	assert.deepEqual(r.errors, []);
-	assert.ok(r.warnings.some((w) => /^old: /.test(w)));
-	assert.equal(r.news.length, 1);
+	assert.ok(r.warnings.some((w) => /^old: .*no recent answer/.test(w)));
+	const r2 = await checkBugs(profileFor("adam"), cfg, state, { post: false }, f);
+	assert.deepEqual(r2.warnings, [], "said once");
 });
 
 test("any other inbox failure stays an error and the saved place is kept", async () => {
