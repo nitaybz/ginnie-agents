@@ -3,10 +3,10 @@
  * optional per-agent quota_fallback_model that answers that one run on
  * another model when every account is out for the agent's own model.
  *
- * Seen 2026-12-18 19:34: Sasha (claude-fable-5-2) was called to an urgent
- * meeting; the run stopped at once on "You've hit your Fable limit · resets
- * 2am (Asia/Jerusalem). Switch to another model to continue.", the listener
- * did not recognise it as a limit, logged a failure and posted the error line.
+ * Seen 2026-12-18: an agent on claude-fable-5-2 got a thread reply and the
+ * run stopped at once on "You've hit your Fable limit · resets 2am
+ * (Asia/Jerusalem). Switch to another model to continue."; the listener did
+ * not recognise it as a limit, logged a failure and posted the error line.
  *
  * Run: cd listener && npx tsc && node --test dist/quota-fallback.test.js
  */
@@ -206,7 +206,7 @@ describe("runWithModelFallback", () => {
 		const { out, tried } = await run(() => weeklyOut, { file });
 		assert.equal(tried.filter((t) => t.model === FB).length >= 1, true);
 		assert.ok(out.isError && out.limitHit);
-		assert.equal(recordFinalOutcome(failures, "sasha", out), false);
+		assert.equal(recordFinalOutcome(failures, "agent", out), false);
 	});
 
 	test("the next run tries her own model first again", async () => {
