@@ -29,8 +29,15 @@
  *
  * Cooldown file shape (also fine to write by hand to force a cooldown):
  *   { "A": { "seven_day": "2026-10-25T01:00:00.000Z", "manual": "..." } }
- * Keys are limit windows; "seven_day_opus" / "seven_day_sonnet" only cool
- * agents on that model family, every other key cools the whole account.
+ * Keys are limit windows; "seven_day_opus" / "seven_day_sonnet" and
+ * "model_<family>" (a limit the CLI names after one model, e.g. "You've hit
+ * your Fable limit") only cool agents on that model family, every other key
+ * cools the whole account.
+ *
+ * Optional per agent: config.json "quota_fallback_model". When a run stops on
+ * a usage limit and no account can run the agent's own model, that one run
+ * is retried once on the fallback model (runWithModelFallback). The agent's
+ * model never changes: the next run tries its own model first again.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
@@ -56,6 +63,8 @@ export interface ClaudeAccount {
 export interface LimitInfo {
 	type: string | null;     // rate limit window, e.g. "seven_day"
 	resetsAt: number | null; // epoch ms
+	// Model family the limit is about ("fable"), or null/absent when the whole account is out.
+	model?: string | null;
 }
 
 type Cooldowns = Record<string, Record<string, string>>;
@@ -93,13 +102,15 @@ export function loadClaudeAccounts(env: NodeJS.ProcessEnv, now: number = Date.no
 
 export function modelFamily(model: string | undefined): string | null {
 	const m = (model || "").toLowerCase();
-	for (const f of ["opus", "sonnet", "haiku"]) if (m.includes(f)) return f;
-	return null;
+	for (const f of ["opus", "sonnet", "haiku", "fable"]) if (m.includes(f)) return f;
+	// Any other full id, e.g. "claude-<family>-6-0".
+	const id = /^claude-([a-z]+)-\d/.exec(m);
+	return id ? id[1] : null;
 }
 
-// "seven_day_opus" cools only opus runs; account-wide windows return null.
+// "seven_day_opus" and "model_fable" cool only that family; account-wide windows return null.
 function windowFamily(windowKey: string): string | null {
-	const m = /^seven_day_(opus|sonnet|haiku)$/.exec(windowKey);
+	const m = /^seven_day_(opus|sonnet|haiku)$/.exec(windowKey) || /^model_([a-z]+)$/.exec(windowKey);
 	return m ? m[1] : null;
 }
 
@@ -152,7 +163,8 @@ export function recordLimitCooldown(
 	now: number = Date.now(),
 ): string {
 	const all = loadCooldowns(file);
-	const key = limit.type || "unknown";
+	// A limit on one model cools that model only, whatever window name came with it.
+	const key = limit.model ? `model_${limit.model}` : limit.type || "unknown";
 	const resetsAt = limit.resetsAt && limit.resetsAt > now ? limit.resetsAt : now + DEFAULT_COOLDOWN_MS;
 	const until = new Date(Math.min(resetsAt, now + MAX_COOLDOWN_MS)).toISOString();
 	all[label] = { ...(all[label] || {}), [key]: until };
@@ -260,13 +272,88 @@ export async function runWithAccountFallback(opts: {
 	const cont = plan.kind === "resume" ? { sessionId: plan.sessionId, message: CONTINUE_AFTER_LIMIT_MESSAGE } : null;
 	log(`${what}; retrying on account ${next.label} (${cont ? `resuming after ${r1.toolCalls ?? "unknown"} tool calls` : "from the start, no tool calls yet"})`);
 
-	const r2 = await opts.attempt(next, cont);
+	const r2raw = await opts.attempt(next, cont);
+	// A resumed try continues the first one: its tool calls add up, and the
+	// session to resume stays the first one's unless the second reports its own.
+	const r2: AttemptResult = cont
+		? {
+			...r2raw,
+			toolCalls: r1.toolCalls === undefined || r2raw.toolCalls === undefined ? undefined : r1.toolCalls + r2raw.toolCalls,
+			reportedSessionId: r2raw.reportedSessionId || cont.sessionId,
+		}
+		: r2raw;
 	if (r2.isError && r2.limit) {
 		const until2 = recordLimitCooldown(opts.cooldownFile, next.label, r2.limit, now());
 		log(`usage limit on account ${next.label} (${r2.limit.type || "unknown"}), cooling until ${until2}`);
 		return { ...r2, account: next.label, limitHit: true };
 	}
 	return { ...r2, account: next.label, limitHit: false };
+}
+
+export const CONTINUE_ON_FALLBACK_MODEL_MESSAGE =
+	"Your previous attempt at this task stopped partway because your usual model reached its usage limit; it now " +
+	"continues on another model. Continue from where it stopped. Do NOT repeat any action already completed above " +
+	"(messages or posts sent, files or records written, payments or documents issued). If you are unsure " +
+	"whether an action went through, check its result first instead of doing it again.";
+
+export interface ModelFallbackResult extends FallbackResult {
+	// Set when the run went on to the agent's quota_fallback_model.
+	fallbackModel?: string;
+}
+
+/**
+ * runWithAccountFallback on the agent's own model; when that ends on a usage
+ * limit and no account is left that can run the own model, retry this one run
+ * once on `fallbackModel` (same request and tools; see planLimitRetry for
+ * start-over vs resume). Without a fallback model, or one in the same family,
+ * this is exactly runWithAccountFallback. The own model is never changed:
+ * every call starts with it.
+ */
+export async function runWithModelFallback(opts: {
+	accounts: ClaudeAccount[];
+	cooldownFile: string;
+	model: string | undefined;
+	fallbackModel?: string;
+	attempt: (account: ClaudeAccount | null, cont: Continuation | null, model: string | undefined) => Promise<AttemptResult>;
+	now?: () => number;
+	log?: (line: string) => void;
+}): Promise<ModelFallbackResult> {
+	const now = opts.now || Date.now;
+	const log = opts.log || (() => {});
+	const own = await runWithAccountFallback({
+		accounts: opts.accounts,
+		cooldownFile: opts.cooldownFile,
+		model: opts.model,
+		attempt: (account, cont) => opts.attempt(account, cont, opts.model),
+		now,
+		log,
+	});
+	const fb = opts.fallbackModel;
+	if (!own.limitHit || !fb || fb === opts.model) return own;
+	const ownFamily = modelFamily(opts.model);
+	if (ownFamily && modelFamily(fb) === ownFamily) return own;
+	// Only when no account can run the own model any more.
+	const cooldowns = loadCooldowns(opts.cooldownFile);
+	if (opts.accounts.some((a) => coolingUntil(cooldowns, a.label, ownFamily, now()) === 0)) return own;
+	const plan = planLimitRetry(own);
+	const what = `usage limit for ${opts.model || "the default model"} on every account`;
+	if (plan.kind === "none") {
+		log(`${what}; not retrying on ${fb}: ${own.toolCalls ?? "unknown"} tool calls already made and no session to resume`);
+		return own;
+	}
+	const first: Continuation | null =
+		plan.kind === "resume" ? { sessionId: plan.sessionId, message: CONTINUE_ON_FALLBACK_MODEL_MESSAGE } : null;
+	log(`${what}; retrying this run once on ${fb} (${first ? `resuming after ${own.toolCalls ?? "unknown"} tool calls` : "from the start, no tool calls yet"}); the agent's own model is unchanged`);
+	const out = await runWithAccountFallback({
+		accounts: opts.accounts,
+		cooldownFile: opts.cooldownFile,
+		model: fb,
+		// The fallback's own account retry starts over only when the fallback did nothing yet: from `first` again.
+		attempt: (account, cont) => opts.attempt(account, cont ?? first, fb),
+		now,
+		log,
+	});
+	return { ...out, fallbackModel: fb };
 }
 
 /**

@@ -186,7 +186,7 @@ describe("entrypoint limit detection (docker/limit-detect.mjs)", () => {
 		t.observe({ type: "user", message: { content: [] } });
 		t.observe(rejected);
 		t.observe(turn([{ type: "text", text: "You've hit your limit" }], { error: "rate_limit" }));
-		assert.deepEqual(t.outcome(true, ""), { limit_hit: true, limit_type: "five_hour", resets_at: 123000 });
+		assert.deepEqual(t.outcome(true, ""), { limit_hit: true, limit_type: "five_hour", resets_at: 123000, limit_model: null });
 		assert.equal(t.toolCalls, 1);
 	});
 
@@ -208,7 +208,7 @@ describe("entrypoint limit detection (docker/limit-detect.mjs)", () => {
 
 	test("tracker: terminal limit text without an event is a limit; a successful run never is", async () => {
 		const t = (await mod()).createLimitTracker();
-		assert.deepEqual(t.outcome(true, "You've hit your limit · resets 4am"), { limit_hit: true, limit_type: null, resets_at: null });
+		assert.deepEqual(t.outcome(true, "You've hit your limit · resets 4am"), { limit_hit: true, limit_type: null, resets_at: null, limit_model: null });
 		t.observe(rejected);
 		assert.equal(t.outcome(false, "done"), null);
 		assert.equal(t.toolCalls, 0);
@@ -302,6 +302,15 @@ describe("runWithAccountFallback", () => {
 		assert.ok(out.limitHit);
 		const saved = JSON.parse(readFileSync(file, "utf-8"));
 		assert.ok(saved.A && saved.B);
+	});
+
+	test("limit on both after a resume: the result keeps A's session and the summed tool calls", async () => {
+		const midway = { ...limited, toolCalls: 3, reportedSessionId: "sess-A" };
+		const { out } = await run({ A: midway, B: { ...limited, toolCalls: 0 } });
+		assert.ok(out.limitHit);
+		assert.equal(out.toolCalls, 3);
+		assert.equal(out.reportedSessionId, "sess-A");
+		assert.deepEqual(planLimitRetry(out), { kind: "resume", sessionId: "sess-A" });
 	});
 
 	test("a non-limit error is not retried on another account", async () => {
