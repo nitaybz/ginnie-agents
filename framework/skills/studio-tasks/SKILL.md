@@ -27,6 +27,9 @@ node $S list | pending
 - Run `check` in your regular rounds. For each news item: Studio asks something you know, `reply`;
   only Nitay knows, ask him in one plain question and pass his answer with `reply`; progress or done,
   tell him one plain sentence. Then `done --id <id>`, or the same news shows again next round.
+- Studio keeps replies for 7 days, so run `check` at least every few days. After a longer gap `check`
+  says so in `warnings` and still works: it reads every reply Studio has kept, and for an older open
+  task with none left it adds a `catch-up` item, Studio's latest words in that chat. Treat it like a reply.
 - A task that was closed (fixed / won't fix) and comes back: `open` with the same title opens a new chat.
 
 ## The key
