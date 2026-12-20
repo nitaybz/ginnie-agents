@@ -238,8 +238,41 @@ async function announceOpen(cfg, record, fetchFn) {
 	}
 }
 
-/** Read every inbox message after the saved cursor. Returns { messages, cursor }. */
+// Studio keeps inbox replies 7 days (lib/studio-mcp-store.js retentionMs) and refuses a saved place
+// older than the oldest reply it still has, with this text. A check that did not run for a week used
+// to fail on it forever (Adam, 09/12 to 20/12/2026: news always empty).
+const STALE_CURSOR_RE = /Inbox cursor precedes retained messages/;
+export const STUDIO_INBOX_KEEP_MS = 7 * 24 * 3600 * 1000;
+const CATCHUP_MAX_TURNS = 20;
+
+/**
+ * Read every inbox message after the saved cursor. Returns { messages, cursor, reset }.
+ * A place Studio no longer keeps is not an error: read everything Studio still has (reset: true).
+ */
 async function readInbox(cfg, cursor, fetchFn) {
+	try {
+		return { ...(await readInboxFrom(cfg, cursor, fetchFn)), reset: false };
+	} catch (e) {
+		if (!cursor || !STALE_CURSOR_RE.test(e.message)) throw e;
+		return { ...(await readInboxFrom(cfg, null, fetchFn)), reset: true };
+	}
+}
+
+/** The latest ASSISTANT turn of a chat ({ turn, text }), or null when none of the last turns is one. */
+export async function lastAssistantTurn(cfg, chatId, fetchFn = fetch) {
+	const head = await mcpCall(cfg, "read_chat_history", { chatId, from: 1, to: 1 }, fetchFn);
+	const m = /^# .+\nTurns \d+-\d+ of (\d+)\./.exec(typeof head.text === "string" ? head.text : "");
+	if (!m) throw new StudioFormatError("unexpected Studio read reply (no turn count)");
+	const total = Number(m[1]);
+	for (let turn = total; turn >= 1 && turn > total - CATCHUP_MAX_TURNS; turn--) {
+		const page = turn === 1 ? head : await mcpCall(cfg, "read_chat_history", { chatId, from: turn, to: turn }, fetchFn);
+		const t = parseTurn(page.text, turn);
+		if (t.label === "ASSISTANT") return { turn, text: t.body.trim() };
+	}
+	return null;
+}
+
+async function readInboxFrom(cfg, cursor, fetchFn) {
 	const all = [];
 	let cur = cursor || null;
 	for (let page = 0; page < MAX_INBOX_PAGES; page++) {
@@ -304,14 +337,17 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 	if (byChat.size) {
 		try {
 			const baseline = !state.inboxCursor;
-			const { messages, cursor } = await readInbox(cfg, state.inboxCursor, fetchFn);
+			const { messages, cursor, reset } = await readInbox(cfg, state.inboxCursor, fetchFn);
+			const heard = new Set();
 			for (const m of messages) {
 				const bug = byChat.get(m.chatId);
 				if (!bug || typeof m.sequence !== "number") continue;
+				const silent = m.kind === "no_reply" || m.status === "no_reply"; // Studio chose not to answer
+				if (!silent) heard.add(bug);
 				if (m.sequence <= (bug.lastSeenSeq || 0)) continue;
 				bug.lastSeenSeq = m.sequence;
 				dirty = true;
-				if (m.kind === "no_reply" || m.status === "no_reply") continue; // Studio chose not to answer
+				if (silent) continue;
 				// First run after the upgrade: only replies from the last 24 hours, so old history is not re-reported.
 				if (baseline && Number(m.createdAt) < now - BASELINE_WINDOW_MS) continue;
 				queueItem(bug, {
@@ -323,6 +359,21 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 			}
 			if (cursor && cursor !== state.inboxCursor) { state.inboxCursor = cursor; dirty = true; }
 			if (baseline && !state.inboxBaselineAt) { state.inboxBaselineAt = new Date(now).toISOString(); dirty = true; }
+			if (reset) {
+				warnings.push("inbox: the saved place was older than the 7 days Studio keeps replies; read every reply Studio still has. Run check at least every few days.");
+				// Replies older than 7 days are gone from the inbox. An open task old enough to have lost one,
+				// with nothing left in the inbox, gets Studio's latest words from its chat instead (once per turn).
+				for (const bug of state.bugs) {
+					if (bug.status !== "open" || !bug.chatId || heard.has(bug)) continue;
+					if (bug.openedAt && Date.parse(bug.openedAt) > now - STUDIO_INBOX_KEEP_MS) continue;
+					try {
+						const last = await lastAssistantTurn(cfg, bug.chatId, fetchFn);
+						if (last && last.text && queueItem(bug, { key: `catchup-t${last.turn}`, kind: "catch-up", text: last.text.slice(0, MAX_ITEM_CHARS), at: null })) dirty = true;
+					} catch (e) {
+						warnings.push(`${bug.id}: could not read Studio's latest words in its chat: ${e.message}`);
+					}
+				}
+			}
 		} catch (e) {
 			errors.push(`inbox: ${e.message}`);
 		}
