@@ -120,3 +120,31 @@ test("after a move the old chat's id still finds the task, and its later replies
 	assert.equal(read(file).bugs[0].status, "open");
 	assert.deepEqual(core.skipItems(file, { id: "old-1" }), { skipped: [] });
 });
+
+test("a closed task is described by who closed it: the chat's own verdict, or the record outside the chat", async () => {
+	for (const [last, want, not] of [["Done.\n\nSTUDIO-STATUS: FIXED", /already ended with STUDIO-STATUS: FIXED/, /outside this chat/],
+		["Nothing built yet.", /closed this task as FIXED on 2026-12-20, outside this chat/, /already ended with/]]) {
+		const file = tmpState({ bugs: [task({ status: "fixed", closedAt: "2026-12-20T13:00:00.000Z", pending: [{ key: "m120", kind: "blocked", text: BLOCKED, at: "2026-12-23T07:00:00.000Z" }] })], inboxCursor: "cur-1" });
+		const f = fakeFetch({ models: { "old-1": "sonnet" }, history: historyOf([TURNS[0], ["ASSISTANT", last], ["USER", "One more question."]]) });
+		await core.checkBugs(PROFILE, cfg, file, {}, f);
+		const m = f.tools("create_chat")[0].message;
+		assert.match(m, want);
+		assert.doesNotMatch(m, not);
+	}
+});
+
+test("a working chat is never forked, and a chat on another engine (Codex) is never moved", async () => {
+	for (const chat of [{ engine: "claude", model: "sonnet", status: "busy" }, { engine: "codex", model: "gpt-5.5", status: "idle" }]) {
+		const file = tmpState({ bugs: [task()] });
+		const f = fakeFetch();
+		const g = async (url, init) => {
+			const body = JSON.parse(init.body);
+			if (body.params.name !== "get_chat") return f(url, init);
+			const r = { chatId: "old-1", ...chat };
+			return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text: JSON.stringify(r) }], structuredContent: r } }));
+		};
+		await core.replyStudio(PROFILE, cfg, file, { id: "66cacd1bd744e800", text: "More facts." }, g);
+		assert.equal(f.tools("create_chat").length, 0);
+		assert.equal(f.tools("send_to_chat")[0].chatId, "old-1");
+	}
+});

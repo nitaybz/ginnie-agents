@@ -493,9 +493,9 @@ const seqOf = (key) => Number(/^m(\d+)$/.exec(String(key))?.[1] || 0);
  *  never moved (unknown is not "wrong"), so a changed answer can never make every reply open a new chat. */
 export function modelOf(chat) {
 	const model = chat && typeof chat.model === "string" && chat.model.trim() ? chat.model.trim() : null;
-	if (!model) return { known: false, model: null, pinned: false };
-	const engineOk = !chat.engine || chat.engine === STUDIO_CHAT_MODEL.engine;
-	return { known: true, model, pinned: engineOk && model === STUDIO_CHAT_MODEL.model };
+	// A chat on another engine (Codex) was put there on purpose: it is never moved to Claude.
+	if (!model || (chat.engine && chat.engine !== STUDIO_CHAT_MODEL.engine)) return { known: false, model, pinned: false };
+	return { known: true, model, pinned: model === STUDIO_CHAT_MODEL.model };
 }
 
 /** Every turn on one read_chat_history page: { from, to, total, turns: [{ n, label, body }] }. */
@@ -538,7 +538,12 @@ function continueMessage(bug, old, ctx, unanswered, why) {
 		`Task: ${bug.title}`,
 	];
 	if (closed) {
-		lines.push("", `The old chat already ended with STUDIO-STATUS: ${closed.toUpperCase()}. What follows is a follow-up about that ending, not new work: answer it from what the old chat found. Change nothing unless the message at the end asks for it and the first message allows it.`);
+		// Only what the old chat itself said is put in its mouth: a task can be closed outside its chat.
+		const said = parseStatus(ctx.lastAnswer || "") === closed;
+		const when = bug.closedAt ? ` on ${String(bug.closedAt).slice(0, 10)}` : "";
+		lines.push("", said
+			? `The old chat already ended with STUDIO-STATUS: ${closed.toUpperCase()}. What follows is a follow-up about that ending, not new work: answer it from what the old chat found. Change nothing unless the message at the end asks for it and the first message allows it.`
+			: `The agent's record closed this task as ${closed.toUpperCase()}${when}, outside this chat; the old chat's own last words below may be older than that. Check what is true now before you act. Change nothing unless the message at the end asks for it and the first message allows it.`);
 	}
 	lines.push("", "--- The old chat's first message (its brief, still in force) ---", ctx.opening ? cut(ctx.opening.trim(), 8000) : `(could not be read here: read chat ${old.chatId} yourself if you can)`);
 	if (ctx.lastAnswer) lines.push("", "--- What the old chat said last ---", cut(ctx.lastAnswer.trim(), 6000));
@@ -583,8 +588,14 @@ async function continueChat(profile, cfg, bug, { unanswered = null, why }, fetch
 export async function sendToChat(profile, cfg, bug, message, idempotencyKey, fetchFn = fetch) {
 	if ((bug.previousChats || []).length < MAX_MOVES) {
 		let model = { known: false };
-		try { model = modelOf(await mcpCall(cfg, "get_chat", { chatId: bug.chatId }, fetchFn)); } catch { /* sent as before */ }
-		if (model.known && !model.pinned) {
+		let working = false;
+		try {
+			const chat = await mcpCall(cfg, "get_chat", { chatId: bug.chatId }, fetchFn);
+			model = modelOf(chat);
+			working = chat && (chat.status === "busy" || chat.status === "queued" || chat.status === "working");
+		} catch { /* sent as before */ }
+		// A chat that is working right now is never forked: it would go on fixing while a new one starts (it gets the message as before).
+		if (model.known && !model.pinned && !working) {
 			const moved = await continueChat(profile, cfg, bug, { unanswered: message, why: `it runs on ${model.model}, not on ${STUDIO_CHAT_MODEL.model}, the model every task chat runs on` }, fetchFn);
 			return { operationId: moved.operationId, movedTo: moved.to, from: moved.from, studioLink: moved.studioLink };
 		}
