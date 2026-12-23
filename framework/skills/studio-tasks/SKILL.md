@@ -30,6 +30,10 @@ node $S list | pending
 - Studio keeps replies for 7 days, so run `check` at least every few days. After a longer gap `check`
   says so in `warnings` and still works: it reads every reply Studio has kept, and for an older open
   task with none left it adds a `catch-up` item, Studio's latest words in that chat. Treat it like a reply.
+- A chat Studio cannot run (its model hit a usage limit, or it is not on Opus 5.5) is never left waiting:
+  `check` and `reply` continue it in one new chat on Opus 5.5 high, with its brief, its last answer and the
+  unanswered message. `continued` (check) or `movedTo` (reply) shows it; the task's id and link now point at
+  the new chat. Nothing to do about it. A `blocked` item that stays in news is a block on Opus 5.5 itself: it waits.
 - A task that was closed (fixed / won't fix) and comes back: `open` with the same title opens a new chat.
 
 ## The key
