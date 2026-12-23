@@ -27,6 +27,11 @@ export const BASELINE_WINDOW_MS = 24 * 3600 * 1000;
 // Every Studio chat an agent opens runs on Opus 5.5 at high effort, never on whatever model was
 // last picked in Studio (Nitay 2026-12-18: no agent opens a Studio chat on Fable).
 export const STUDIO_CHAT_MODEL = { engine: "claude", model: "claude-opus-5-5", effort: "high" };
+// 2026-12-23: chats opened before that pin still ran on another model; when it ran out, every message to them came
+// back "blocked" and waited for the reset. Such a chat continues in a new one on the pinned model (continueChat),
+// at most this many times per task, so a broken answer can never start a chain of chats.
+export const MAX_MOVES = 3;
+const KEEP_TEXT_CHARS = 4000;
 const MAX_INBOX_PAGES = 20;
 const INBOX_PAGE = 100;
 const MAX_ITEM_CHARS = 3000;
@@ -343,7 +348,9 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 				const bug = byChat.get(m.chatId);
 				if (!bug || typeof m.sequence !== "number") continue;
 				const silent = m.kind === "no_reply" || m.status === "no_reply"; // Studio chose not to answer
-				if (!silent) heard.add(bug);
+				// "blocked": Studio cannot run the chat (a usage limit), not an answer. Queued; step 2c continues it.
+				const blocked = m.kind === "blocked" || m.status === "blocked";
+				if (!silent && !blocked) heard.add(bug);
 				if (m.sequence <= (bug.lastSeenSeq || 0)) continue;
 				bug.lastSeenSeq = m.sequence;
 				dirty = true;
@@ -352,7 +359,7 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 				if (baseline && Number(m.createdAt) < now - BASELINE_WINDOW_MS) continue;
 				queueItem(bug, {
 					key: `m${m.sequence}`,
-					kind: m.kind || "reply",
+					kind: blocked ? "blocked" : m.kind || "reply",
 					text: String(m.text || "").slice(0, MAX_ITEM_CHARS),
 					at: m.createdAt ? new Date(Number(m.createdAt)).toISOString() : null,
 				});
@@ -387,6 +394,54 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 				warnings.push(`${bug.id}: could not read Studio's latest words in its chat (tried again next check): ${e.message}`);
 			}
 		}
+	}
+
+	// 2c. A chat Studio cannot run (a "blocked" item: its model reached its usage limit) continues in ONE new chat on the
+	// pinned model. Read from the pending items, so a block queued before this existed is handled too. A block the
+	// chat got past by itself is cleared; a block on the pinned model itself opens nothing and stays visible.
+	const continued = [];
+	for (const bug of state.bugs) {
+		const blocks = (bug.pending || []).filter((p) => p.kind === "blocked");
+		if (!blocks.length || !bug.chatId) continue;
+		const lastBlock = Math.max(...blocks.map((p) => seqOf(p.key)));
+		const spokeSince = (bug.pending || []).some((p) => p.kind !== "blocked" && seqOf(p.key) > lastBlock)
+			|| (bug.handled || []).some((h) => seqOf(h.key) > lastBlock && !["continued", "cleared"].includes(h.action));
+		if (spokeSince) { markHandled(bug, blocks, "cleared"); dirty = true; continue; }
+		if ((bug.previousChats || []).length >= MAX_MOVES) {
+			warnings.push(`${bug.id}: Studio cannot run chat ${bug.chatId}, and this task already moved ${MAX_MOVES} times: it waits. Look at it by hand`);
+			continue;
+		}
+		let model;
+		try {
+			model = modelOf(await mcpCall(cfg, "get_chat", { chatId: bug.chatId }, fetchFn));
+		} catch (e) {
+			warnings.push(`${bug.id}: could not read which model chat ${bug.chatId} runs on: ${e.message}`);
+			continue;
+		}
+		if (!model.known) continue;
+		if (model.pinned) {
+			warnings.push(`${bug.id}: chat ${bug.chatId} is blocked on the pinned model ${STUDIO_CHAT_MODEL.model} itself; a new chat would wait the same way, so it waits`);
+			continue;
+		}
+		let moved;
+		try {
+			moved = await continueChat(profile, cfg, bug, { why: `it runs on ${model.model}, which reached its usage limit on every account Studio can use` }, fetchFn);
+		} catch (e) {
+			errors.push(`${bug.id}: chat ${bug.chatId} is blocked on ${model.model} and a new chat could not be opened: ${e.message}`);
+			continue;
+		}
+		markHandled(bug, blocks, "continued", { chatId: moved.to });
+		saveState(stateFile, state); // the new chat is on record before anything else can fail
+		// The old chat still holds the message and runs it once its model is back: it is told to stand down.
+		try {
+			await mcpCall(cfg, "send_to_chat", { chatId: moved.from, idempotencyKey: `${profile.keyPrefix}-moved-${bug.id}-${moved.from}`,
+				message: `This work moved to a new Studio chat (${moved.studioLink || moved.to}) because this chat cannot run on its model. Do not act on the message above and change nothing: reply only "moved" and end.` }, fetchFn);
+		} catch (e) {
+			warnings.push(`${bug.id}: could not tell the old chat ${moved.from} to stand down: ${e.message}`);
+		}
+		if (moved.historyError) warnings.push(`${bug.id}: the old chat's history could not be read (${moved.historyError}); the new chat was told to read it itself`);
+		continued.push({ id: bug.id, title: bug.title, from: moved.from, to: moved.to, studioLink: moved.studioLink });
+		dirty = true;
 	}
 
 	// 3. A chat opened but Nitay not told yet (the post failed last time): try again.
@@ -429,7 +484,128 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 		}
 	}
 	if (dirty || alerted) saveState(stateFile, state);
-	return { changed, news: newsOf(state), answers, errors, warnings, open: state.bugs.filter((b) => b.status === "open").length };
+	return { changed, continued, news: newsOf(state), answers, errors, warnings, open: state.bugs.filter((b) => b.status === "open").length };
+}
+
+const seqOf = (key) => Number(/^m(\d+)$/.exec(String(key))?.[1] || 0);
+
+/** What get_chat says about a chat's model: { known, model, pinned }. A chat whose model Studio does not report is
+ *  never moved (unknown is not "wrong"), so a changed answer can never make every reply open a new chat. */
+export function modelOf(chat) {
+	const model = chat && typeof chat.model === "string" && chat.model.trim() ? chat.model.trim() : null;
+	// A chat on another engine (Codex) was put there on purpose: it is never moved to Claude.
+	if (!model || (chat.engine && chat.engine !== STUDIO_CHAT_MODEL.engine)) return { known: false, model, pinned: false };
+	return { known: true, model, pinned: model === STUDIO_CHAT_MODEL.model };
+}
+
+/** Every turn on one read_chat_history page: { from, to, total, turns: [{ n, label, body }] }. */
+export function parseTurns(text) {
+	if (typeof text !== "string" || !/^# .+\nTurns \d+-\d+ of \d+\./.test(text)) throw new StudioFormatError("unexpected Studio read reply");
+	const [, a, b, total] = /Turns (\d+)-(\d+) of (\d+)\./.exec(text).map(Number);
+	const turns = [];
+	const re = /\n\n\[(\d+)\] ([^\n]*)(?:\n|$)/g;
+	let m;
+	while ((m = re.exec(text))) {
+		if (turns.length) turns[turns.length - 1].end = m.index;
+		turns.push({ n: Number(m[1]), label: m[2].trim(), start: re.lastIndex, end: text.length });
+	}
+	return { from: a, to: b, total, turns: turns.map((x) => ({ n: x.n, label: x.label, body: text.slice(x.start, x.end) })) };
+}
+
+/** What a chat that is being replaced holds: its first message, its last answer, and the messages after that answer. */
+async function oldChatContext(cfg, chatId, fetchFn) {
+	const first = parseTurns((await mcpCall(cfg, "read_chat_history", { chatId, from: 1, to: 1 }, fetchFn)).text);
+	const opening = first.turns.find((t) => t.n === 1 && t.label === "USER")?.body || null;
+	// Studio cuts a page by size (asked 17-28, got 17-24): read on from where each page ended.
+	const tail = [];
+	for (let from = Math.max(2, first.total - 11), pages = 0; from <= first.total && pages < 12; pages++) {
+		const page = parseTurns((await mcpCall(cfg, "read_chat_history", { chatId, from, to: first.total }, fetchFn)).text);
+		tail.push(...page.turns);
+		if (!(page.to >= from)) break;
+		from = page.to + 1;
+	}
+	const lastAnswer = [...tail].reverse().find((t) => t.label === "ASSISTANT") || null;
+	const after = tail.filter((t) => t.label === "USER" && t.n > (lastAnswer ? lastAnswer.n : 1));
+	return { opening, lastAnswer: lastAnswer ? lastAnswer.body : null, unanswered: after.map((t) => t.body.trim()).filter(Boolean).join("\n\n") || null };
+}
+
+const cut = (s, n) => (String(s).length > n ? `${String(s).slice(0, n)}\n[cut: the old chat has the rest]` : String(s));
+
+function continueMessage(bug, old, ctx, unanswered, why) {
+	const closed = ["fixed", "wontfix"].includes(bug.status) ? bug.status : null;
+	const lines = [
+		`This chat continues an earlier Studio chat that cannot go on: ${why}. This chat replaces it and nobody uses the old one any more (chat ${old.chatId}${old.studioLink ? `, ${old.studioLink}` : ""}). Answer here, the same way as there.`,
+		`Task: ${bug.title}`,
+	];
+	if (closed) {
+		// Only what the old chat itself said is put in its mouth: a task can be closed outside its chat.
+		const said = parseStatus(ctx.lastAnswer || "") === closed;
+		const when = bug.closedAt ? ` on ${String(bug.closedAt).slice(0, 10)}` : "";
+		lines.push("", said
+			? `The old chat already ended with STUDIO-STATUS: ${closed.toUpperCase()}. What follows is a follow-up about that ending, not new work: answer it from what the old chat found. Change nothing unless the message at the end asks for it and the first message allows it.`
+			: `The agent's record closed this task as ${closed.toUpperCase()}${when}, outside this chat; the old chat's own last words below may be older than that. Check what is true now before you act. Change nothing unless the message at the end asks for it and the first message allows it.`);
+	}
+	lines.push("", "--- The old chat's first message (its brief, still in force) ---", ctx.opening ? cut(ctx.opening.trim(), 8000) : `(could not be read here: read chat ${old.chatId} yourself if you can)`);
+	if (ctx.lastAnswer) lines.push("", "--- What the old chat said last ---", cut(ctx.lastAnswer.trim(), 6000));
+	if (unanswered) lines.push("", "--- The message it never answered: answer this now ---", cut(unanswered.trim(), 8000));
+	else lines.push("", "--- It had no unanswered message: carry on from where the old chat stopped ---");
+	return lines.join("\n").replace(/\s*[\u2014\u2013]\s*/g, ", ");
+}
+
+/**
+ * Continue a chat that cannot run on its model in ONE new chat on the pinned model. The new chat carries the old one's
+ * brief, its last answer and the message it never answered; the record then points at the new chat and keeps the old
+ * one in previousChats. The create key is fixed per (task, old chat): a retry after a crash finds the same new chat.
+ * The caller saves the state.
+ */
+async function continueChat(profile, cfg, bug, { unanswered = null, why }, fetchFn) {
+	const old = { chatId: bug.chatId, studioLink: bug.studioLink || null, operationId: bug.operationId || null };
+	let ctx;
+	try { ctx = await oldChatContext(cfg, old.chatId, fetchFn); } catch (e) { ctx = { opening: null, lastAnswer: null, unanswered: null, error: e.message }; }
+	const text = unanswered || ctx.unanswered || null;
+	const message = continueMessage(bug, old, ctx, text, why);
+	const op = await mcpCall(cfg, "create_chat", { projectSlug: bug.project, title: `${profile.titlePrefix}: ${bug.title}`.slice(0, 120), message, ...STUDIO_CHAT_MODEL,
+		idempotencyKey: `${profile.keyPrefix}-cont-${bug.id}-${old.chatId}` }, fetchFn);
+	const chatId = op.chatId || op.chat?.chatId || null;
+	if (!chatId) throw new Error("Studio opened the new chat but gave no chat id");
+	const rel = op.url || op.chat?.url || `/?chat=${encodeURIComponent(chatId)}`;
+	const at = new Date().toISOString();
+	bug.previousChats = [...(bug.previousChats || []), { ...old, until: at, why }];
+	bug.chatId = chatId;
+	bug.studioLink = `${cfg.origin}${rel}`;
+	bug.operationId = op.id || op.operationId || null;
+	bug.lastReplyAt = at;
+	bug.lastSent = { text: String(text || message).slice(0, KEEP_TEXT_CHARS), at, operationId: bug.operationId, chatId };
+	return { from: old.chatId, to: chatId, studioLink: bug.studioLink, operationId: bug.operationId, historyError: ctx.error || null };
+}
+
+/**
+ * Send one message into a task's chat. A chat that is not on the pinned model is never written to: the message goes
+ * to a new chat on it instead (continueChat), so nothing is left queued in a chat that waits on a usage limit.
+ * When Studio cannot say which model the chat runs on, the message is sent as before; a block that follows is
+ * continued by the next check (2c). Updates the record; the caller saves the state.
+ */
+export async function sendToChat(profile, cfg, bug, message, idempotencyKey, fetchFn = fetch) {
+	if ((bug.previousChats || []).length < MAX_MOVES) {
+		let model = { known: false };
+		let working = false;
+		try {
+			const chat = await mcpCall(cfg, "get_chat", { chatId: bug.chatId }, fetchFn);
+			model = modelOf(chat);
+			working = chat && (chat.status === "busy" || chat.status === "queued" || chat.status === "working");
+		} catch { /* sent as before */ }
+		// A chat that is working right now is never forked: it would go on fixing while a new one starts (it gets the message as before).
+		if (model.known && !model.pinned && !working) {
+			const moved = await continueChat(profile, cfg, bug, { unanswered: message, why: `it runs on ${model.model}, not on ${STUDIO_CHAT_MODEL.model}, the model every task chat runs on` }, fetchFn);
+			return { operationId: moved.operationId, movedTo: moved.to, from: moved.from, studioLink: moved.studioLink };
+		}
+	}
+	const op = await mcpCall(cfg, "send_to_chat", { chatId: bug.chatId, message, idempotencyKey }, fetchFn);
+	const operationId = op.id || op.operationId || null;
+	const at = new Date().toISOString();
+	bug.lastReplyAt = at;
+	bug.lastSent = { text: String(message).slice(0, KEEP_TEXT_CHARS), at, operationId, chatId: bug.chatId };
+	return { operationId, movedTo: null, from: null, studioLink: bug.studioLink };
 }
 
 /** Bugs with Studio replies the agent has not handled yet. */
@@ -439,8 +615,11 @@ export function newsOf(state) {
 		.map((b) => ({ id: b.id, title: b.title, status: b.status, studioLink: b.studioLink, waitingForNitay: b.pendingQuestion ? b.pendingQuestion.text : null, items: b.pending }));
 }
 
+/** The task's chat is this Studio chat, now or before it moved (previousChats). */
+export const isChatOf = (b, chatId) => Boolean(b && chatId) && (b.chatId === chatId || (b.previousChats || []).some((p) => p.chatId === chatId));
+
 function pickBug(state, id) {
-	const bug = state.bugs.find((b) => b.id === id);
+	const bug = state.bugs.find((b) => b.id === id) || (id ? state.bugs.find((b) => isChatOf(b, id)) : null);
 	if (!bug) throw new Error(`no Studio chat with id ${id} (run list)`);
 	return bug;
 }
@@ -500,17 +679,18 @@ export async function replyStudio(profile, cfg, stateFile, { id, text, keys = nu
 	if (answer && !bug.pendingQuestion) throw new Error(`${id}: no open question to Nitay to answer`);
 	const items = answer ? [] : takeItems(bug, keys);
 	const hash = createHash("sha256").update(message).digest("hex").slice(0, 12);
-	const op = await mcpCall(cfg, "send_to_chat", { chatId: bug.chatId, message, idempotencyKey: `${profile.keyPrefix}-reply-${id}-${hash}` }, fetchFn);
-	const opId = op.id || op.operationId || null;
-	if (items.length) markHandled(bug, items, "replied", { operationId: opId });
+	const sent = await sendToChat(profile, cfg, bug, message, `${profile.keyPrefix}-reply-${id}-${hash}`, fetchFn);
+	const opId = sent.operationId;
+	const moved = sent.movedTo ? { movedTo: sent.movedTo } : {};
+	if (items.length) markHandled(bug, items, "replied", { operationId: opId, ...moved });
 	if (answer) {
 		bug.answeredQuestions = bug.answeredQuestions || [];
-		bug.answeredQuestions.push({ ...bug.pendingQuestion, answeredAt: new Date().toISOString(), operationId: opId });
+		bug.answeredQuestions.push({ ...bug.pendingQuestion, answeredAt: new Date().toISOString(), operationId: opId, ...moved });
 		delete bug.pendingQuestion;
 	}
-	bug.lastReplyAt = new Date().toISOString();
 	saveState(stateFile, state);
-	return { sent: true, operationId: opId, keys: items.map((i) => i.key), answeredQuestion: !!answer };
+	return { sent: true, operationId: opId, keys: items.map((i) => i.key), answeredQuestion: !!answer, movedTo: sent.movedTo,
+		...(sent.movedTo ? { from: sent.from, studioLink: sent.studioLink, note: `chat ${sent.from} is not on ${STUDIO_CHAT_MODEL.model}: the message went to a new chat on it, which replaces the old one` } : {}) };
 }
 
 /** Nothing worth telling Nitay (an acknowledgement, a "working on it"). */
@@ -590,7 +770,7 @@ export async function runCli(profile, argv) {
 	}
 	if (cmd === "check") {
 		const res = await checkBugs(profile, cfg, stateFile, { post: !!a.post });
-		print({ changed: res.changed.map((b) => ({ id: b.id, title: b.title, status: b.status })), news: res.news, answers: res.answers, errors: res.errors, warnings: res.warnings, open: res.open });
+		print({ changed: res.changed.map((b) => ({ id: b.id, title: b.title, status: b.status })), continued: res.continued, news: res.news, answers: res.answers, errors: res.errors, warnings: res.warnings, open: res.open });
 		if (res.errors.length) process.exitCode = 4;
 		return;
 	}

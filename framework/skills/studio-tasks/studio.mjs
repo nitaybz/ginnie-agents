@@ -125,7 +125,7 @@ async function main(argv) {
 	}
 	if (cmd === "check") {
 		const res = await core.checkBugs(profile, cfg, stateFile, { post: false });
-		print({ news: res.news, answers: res.answers, errors: res.errors, warnings: res.warnings, open: res.open });
+		print({ continued: res.continued, news: res.news, answers: res.answers, errors: res.errors, warnings: res.warnings, open: res.open });
 		if (res.errors.length) process.exitCode = 4;
 		return;
 	}
