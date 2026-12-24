@@ -65,7 +65,7 @@ function setup(file = formFile()) {
 				update: async (a: any) => { calls.chatUpdate.push(a); return { ok: true }; },
 			},
 		},
-		store: new FormStore(storeFile),
+		store: new FormStore(storeFile, () => NOW),
 		drafts: new FormDrafts(),
 		canAnswer: (u) => u === NITAY,
 		sender: async (u) => ({ ok: true, line: `From: ${u === NITAY ? "Nitay" : "x"} | role: founder | slack_id: ${u}` }),
@@ -174,7 +174,7 @@ test("Nitay's click opens the modal with the click's trigger id and remembers th
 	await openModal(s);
 	assert.equal(s.calls.open[0].trigger_id, "trig-1");
 	assert.equal(s.calls.open[0].token, "xoxb-test");
-	const saved = new FormStore(s.storeFile).get("casper", "books-20261124");
+	const saved = new FormStore(s.storeFile, () => NOW).get("casper", "books-20261124");
 	assert.equal(saved?.status, "open");
 	assert.equal(saved?.channel, "C_STRATEGY");
 	assert.equal(saved?.ts, "1795.1");
@@ -286,7 +286,7 @@ test("a form posted inside a thread: answers go to that thread's root, the post 
 	assert.equal(s.calls.deliver[0].threadTs, "1795.1", "the agent replies, and shows it is working, in the thread the post is in");
 	assert.equal(s.calls.chatUpdate[0].ts, "1795.9", "the post with the button is the one marked answered");
 	const again: any[] = [];
-	await replayPendingAnswers({ ...s.deps, store: new FormStore(s.storeFile), now: () => NOW + 60_000, deliver: (m: any) => again.push(m) });
+	await replayPendingAnswers({ ...s.deps, store: new FormStore(s.storeFile, () => NOW), now: () => NOW + 60_000, deliver: (m: any) => again.push(m) });
 	assert.equal(again[0].threadTs, "1795.1");
 });
 
@@ -296,7 +296,7 @@ test("a second submit of the same form is ignored, also after a listener restart
 	const values = stateOf(view, { ROW1: "stock" });
 	await submit(s, view, values);
 	assert.equal(s.calls.deliver.length, 1);
-	s.deps.store = new FormStore(s.storeFile); // a restart reads the state from disk
+	s.deps.store = new FormStore(s.storeFile, () => NOW); // a restart reads the state from disk
 	await submit(s, view, values);
 	assert.equal(s.calls.deliver.length, 1, "not delivered twice");
 	// and a click on the old button only says so
@@ -312,7 +312,7 @@ test("a submit with nothing answered delivers nothing and keeps the button usabl
 	const acked = await submit(s, view, stateOf(view, {}));
 	assert.deepEqual(acked, { response_action: "errors", errors: { "s:ROW1": "לא נבחרה אף תשובה" } }, "a short note, the modal stays open");
 	assert.equal(s.calls.deliver.length, 0);
-	assert.equal(new FormStore(s.storeFile).get("casper", "books-20261124")?.status, "open");
+	assert.equal(new FormStore(s.storeFile, () => NOW).get("casper", "books-20261124")?.status, "open");
 });
 
 test("a submit from someone else is not delivered", async () => {
@@ -372,7 +372,7 @@ test("the answers are saved in the listener's state before Slack hears the submi
 	const view = await openModal(s);
 	let savedAtAck: any;
 	await handleFormSubmit(s.deps, { type: "view_submission", user: { id: NITAY }, view: { ...view, state: { values: stateOf(view, { ROW1: "stock" }) } } },
-		async () => { savedAtAck = new FormStore(s.storeFile).get("casper", "books-20261124"); });
+		async () => { savedAtAck = new FormStore(s.storeFile, () => NOW).get("casper", "books-20261124"); });
 	assert.equal(savedAtAck?.status, "answered", "marked answered before the ack");
 	assert.deepEqual(savedAtAck.answers.ROW1, { question: "1. ספק לדוגמה, 1,000 ₪", choice: "stock", label: "רכש סחורה וציוד" });
 	assert.match(savedAtAck.answersId, /^[0-9a-f-]{36}$/);
@@ -388,10 +388,10 @@ test("a restart hands the agent its answers again: rebuilt from the state, sende
 	const s = setup();
 	const view = await openModal(s);
 	await submit(s, view, stateOf(view, { ROW1: "stock" }));
-	const id = new FormStore(s.storeFile).get("casper", "books-20261124")!.answersId!;
+	const id = new FormStore(s.storeFile, () => NOW).get("casper", "books-20261124")!.answersId!;
 	// The listener restarts before the agent ran: the delivered message lived only in memory.
 	const again: any[] = [];
-	const restarted = { ...s.deps, store: new FormStore(s.storeFile), now: () => NOW + 60_000, deliver: (m: any) => again.push(m),
+	const restarted = { ...s.deps, store: new FormStore(s.storeFile, () => NOW), now: () => NOW + 60_000, deliver: (m: any) => again.push(m),
 		sender: async (u: string) => ({ ok: true, line: `From: Nitay (looked up again) | slack_id: ${u}` }) };
 	assert.equal(await replayPendingAnswers(restarted), 1);
 	assert.deepEqual([again[0].threadTs, again[0].userId, again[0].senderLine], ["1795.1", NITAY, `From: Nitay (looked up again) | slack_id: ${NITAY}`]);
@@ -406,9 +406,9 @@ test("a restart hands the agent its answers again: rebuilt from the state, sende
 	const s2 = setup();
 	const v2 = await openModal(s2);
 	await submit(s2, v2, stateOf(v2, { ROW1: "stock" }));
-	const id2 = new FormStore(s2.storeFile).get("casper", "books-20261124")!.answersId!;
+	const id2 = new FormStore(s2.storeFile, () => NOW).get("casper", "books-20261124")!.answersId!;
 	writeFileSync(path.join(s2.agentDir, "data", "forms", "applied.json"), JSON.stringify({ answers_ids: [id2] }));
-	assert.equal(await replayPendingAnswers({ ...s2.deps, store: new FormStore(s2.storeFile) }), 0);
+	assert.equal(await replayPendingAnswers({ ...s2.deps, store: new FormStore(s2.storeFile, () => NOW) }), 0);
 	// Nor when the sender no longer passes
 	const s3 = setup();
 	const v3 = await openModal(s3);
@@ -435,7 +435,7 @@ test("two submits at the same moment: one is delivered", async () => {
 	s.deps.sender = async (u) => { await new Promise((r) => setTimeout(r, 10)); return { ok: true, line: `slack_id: ${u}` }; };
 	await Promise.all([submit(s, view, stateOf(view, { ROW1: "stock" })), submit(s, view, stateOf(view, { ROW1: "office" }))]);
 	assert.equal(s.calls.deliver.length, 1);
-	const saved = new FormStore(s.storeFile).get("casper", "books-20261124")!;
+	const saved = new FormStore(s.storeFile, () => NOW).get("casper", "books-20261124")!;
 	assert.match(s.calls.deliver[0].message, new RegExp(saved.answersId!), "the delivered answers are the saved ones");
 });
 
@@ -486,7 +486,7 @@ test("a replaced or expired form is refused also at submit", async () => {
 		assert.deepEqual(acked, { response_action: "errors", errors: { "s:ROW1": "הטופס הזה כבר לא בתוקף" } });
 		assert.equal(s.calls.deliver.length, 0);
 		assert.ok(!existsSync(copyOf()));
-		assert.notEqual(new FormStore(s.storeFile).get("casper", "books-20261124")?.status, "answered");
+		assert.notEqual(new FormStore(s.storeFile, () => NOW).get("casper", "books-20261124")?.status, "answered");
 	}
 });
 
@@ -494,7 +494,7 @@ test("a state file that cannot be read refuses forms instead of starting empty",
 	const s = setup();
 	mkdirSync(path.dirname(s.storeFile), { recursive: true });
 	writeFileSync(s.storeFile, "{ broken");
-	s.deps.store = new FormStore(s.storeFile);
+	s.deps.store = new FormStore(s.storeFile, () => NOW);
 	assert.equal(s.deps.store.broken, true);
 	const { action, body } = clickBody();
 	await handleFormInteraction(s.deps, body, action);
@@ -585,7 +585,7 @@ test("files in the agent's folder are read only when they are regular files: a F
 	const view = await openModal(s);
 	await submit(s, view, stateOf(view, { ROW1: "stock" }));
 	const started = Date.now();
-	assert.equal(await replayPendingAnswers({ ...s.deps, store: new FormStore(s.storeFile), now: () => NOW + 60_000 }), 1, "the FIFO is ignored, not waited on");
+	assert.equal(await replayPendingAnswers({ ...s.deps, store: new FormStore(s.storeFile, () => NOW), now: () => NOW + 60_000 }), 1, "the FIFO is ignored, not waited on");
 	assert.ok(Date.now() - started < 2000);
 	// A form file that is a FIFO or a symlink is not read either.
 	execFileSync("mkfifo", [path.join(forms, "fifo-form.json")]);

@@ -3,14 +3,39 @@
 // exercise them.
 
 // The CLI's own terminal message for a subscription limit, e.g.
-// "You've hit your limit · resets 4am (Asia/Jerusalem)", possibly wrapped by
-// the SDK as "Error: Claude Code returned an error result: <message>".
+// "You've hit your limit · resets 4am (Asia/Jerusalem)", "You've hit your
+// weekly limit", "You've hit your Fable limit · ... Switch to another model to
+// continue.", possibly wrapped by the SDK as "Error: Claude Code returned an
+// error result: <message>". Up to three words may name the limit.
 // Anchored to the start so text quoted from tool output never matches.
-const USAGE_LIMIT_TEXT =
-	/^\s*(?:Error:\s*)?(?:Claude Code returned an error result:\s*)?(?:You['’]ve hit your (?:usage )?limit|Claude AI usage limit reached)/i;
+const LIMIT_PREFIX = String.raw`^\s*(?:Error:\s*)?(?:Claude Code returned an error result:\s*)?`;
+const USAGE_LIMIT_TEXT = new RegExp(
+	LIMIT_PREFIX + String.raw`(?:You['’]ve hit your (?:[\w'’-]+ ){0,3}limit\b|Claude AI usage limit reached)`,
+	"i",
+);
+// "You've hit your <Model> limit": the one word before "limit".
+const NAMED_LIMIT_TEXT = new RegExp(LIMIT_PREFIX + String.raw`You['’]ve hit your ([A-Za-z][\w.-]*) limit\b`, "i");
+const MODEL_FAMILIES = ["opus", "sonnet", "haiku", "fable"];
+// Words that name a window or a budget, never a model.
+const NOT_A_MODEL = new Set(["usage", "weekly", "daily", "monthly", "hourly", "session", "rate", "spend", "plan", "org", "token"]);
 
 export function isUsageLimitText(text) {
 	return USAGE_LIMIT_TEXT.test(String(text || ""));
+}
+
+/**
+ * The model family a limit text is about, or null when the limit is not tied
+ * to one model (the whole account is out). A limit on one model leaves the
+ * account usable for the others, so the listener must not cool all of it.
+ */
+export function limitModelFromText(text) {
+	const s = String(text || "");
+	const m = NAMED_LIMIT_TEXT.exec(s);
+	if (!m) return null;
+	const word = m[1].toLowerCase();
+	if (NOT_A_MODEL.has(word)) return null;
+	if (MODEL_FAMILIES.includes(word) || /switch to another model/i.test(s)) return word;
+	return null;
 }
 
 // SDK `rate_limit_event` with status "rejected" -> { type, resetsAt (ms) }.
@@ -66,6 +91,9 @@ export function createLimitTracker() {
 				limit_hit: true,
 				limit_type: pending?.type ?? null,
 				resets_at: pending?.resetsAt ?? null,
+				// The text names the scope; the event's window name does not
+				// (a Fable-only stop came as "seven_day_overage_included").
+				limit_model: limitModelFromText(finalText),
 			};
 		},
 	};

@@ -153,7 +153,7 @@ describe("run profiles: wiring", () => {
 	test("runner reads run_profiles and passes the profile through to the container env", () => {
 		const src = read("listener/src/runner.ts");
 		assert.ok(src.includes("parseRunProfiles(manifest.run_profiles"));
-		assert.ok(src.includes("profileEnv(agent, profile)"));
+		assert.ok(src.includes("profileEnv(agent, profile, extras?.model)"));
 		const params = (fn: string) => {
 			const start = src.indexOf(`export async function ${fn}(`);
 			return src.slice(start, src.indexOf("): Promise<AgentRunResult>", start));

@@ -26,7 +26,7 @@ import {
 	accountDockerAuth,
 	loadClaudeAccounts,
 	recordFinalOutcome,
-	runWithAccountFallback,
+	runWithModelFallback,
 	type AttemptResult,
 	type ClaudeAccount,
 } from "./claude-accounts";
@@ -75,6 +75,8 @@ export interface AgentConfig {
 	/** config.json "midrun_messages": false = a message that arrives while the agent works waits for the run to end (default: handed to the working run, midrun-inbox.ts). */
 	midrunMessages?: boolean;
 	model?: string;
+	/** config.json "quota_fallback_model": when no account can run `model` (usage limit), that one run is retried once on this model (claude-accounts.ts runWithModelFallback). */
+	quotaFallbackModel?: string;
 	buttonTtlHours: number;
 	/** config.json "form_answerers": Slack user ids who may open and submit this agent's forms (agent-forms.ts). Missing = the founders in known-users.json. */
 	formAnswerers?: string[];
@@ -114,6 +116,17 @@ export interface RunProfile {
 const RUN_EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
 // Same rule the entrypoint applies, so a name can never climb out of skills/.
 const SKILL_NAME = /^[a-z0-9-]{1,40}$/;
+
+/**
+ * config.json "quota_fallback_model": a model id or alias with no spaces.
+ * Anything else is dropped with one warning (the agent then has no fallback).
+ */
+export function parseQuotaFallbackModel(raw: unknown, warn: (line: string) => void): string | undefined {
+	if (raw === undefined || raw === null) return undefined;
+	if (typeof raw === "string" && /^\S+$/.test(raw.trim())) return raw.trim();
+	warn(`quota_fallback_model should be a model id such as "claude-opus-5-5"; ignored`);
+	return undefined;
+}
 
 /**
  * Check config.json "run_profiles". A bad value is dropped (the rest of the
@@ -188,10 +201,11 @@ export function profileModel(agent: AgentConfig, profile?: string): string | und
  * Docker `-e` args for a run's profile. An unknown or missing profile gives the
  * agent defaults: its model only, default effort, nothing preloaded, no wait.
  */
-export function profileEnv(agent: AgentConfig, profile?: string): string[] {
+export function profileEnv(agent: AgentConfig, profile?: string, modelOverride?: string): string[] {
 	const p = profile ? agent.runProfiles?.[profile] : undefined;
 	const args: string[] = [];
-	const model = profileModel(agent, profile);
+	// modelOverride: the quota fallback model for this one run only.
+	const model = modelOverride || profileModel(agent, profile);
 	if (model) args.push("-e", `AGENT_MODEL=${model}`);
 	if (p?.effort) args.push("-e", `AGENT_EFFORT=${p.effort}`);
 	if (p?.preloadSkills?.length) args.push("-e", `PRELOAD_SKILLS=${p.preloadSkills.join(",")}`);
@@ -233,6 +247,7 @@ interface AgentManifest {
 	wake_inbox?: boolean;
 	midrun_messages?: boolean;
 	model?: string;
+	quota_fallback_model?: unknown;
 	button_ttl_hours?: number;
 	form_answerers?: unknown;
 	whatsapp?: unknown;
@@ -360,6 +375,7 @@ export function loadAgents(): AgentConfig[] {
 			wakeInbox: manifest.wake_inbox === true,
 			midrunMessages: manifest.midrun_messages !== false,
 			model: manifest.model,
+			quotaFallbackModel: parseQuotaFallbackModel(manifest.quota_fallback_model, (line) => console.warn(`[${entry.name}] ${line}`)),
 			buttonTtlHours: typeof manifest.button_ttl_hours === "number" && manifest.button_ttl_hours > 0
 				? manifest.button_ttl_hours
 				: DEFAULT_BUTTON_TTL_HOURS,
@@ -456,15 +472,20 @@ async function spawnContainer(
 	}
 	let out;
 	try {
-		out = await runWithAccountFallback({
+		out = await runWithModelFallback({
 			accounts: loadClaudeAccounts(process.env),
 			cooldownFile: ACCOUNT_COOLDOWNS_FILE,
 			// The run's own model, so a limit on one model family cools only that family.
 			model: profileModel(agent, profile),
+			// Off unless config.json sets it; used for this run only.
+			fallbackModel: agent.quotaFallbackModel,
 			// A continuation resumes the limited try's session on the next
-			// account instead of replaying the original request.
-			attempt: (account, cont) =>
-				spawnAttempt(runAgentCfg, cont ? cont.message : message, cont ? cont.sessionId : resumeId, origin, account, !!cont, midrunDir, profile),
+			// account (or model) instead of replaying the original request.
+			attempt: (account, cont, model) =>
+				spawnAttempt(
+					runAgentCfg, cont ? cont.message : message, cont ? cont.sessionId : resumeId, origin, account, !!cont, midrunDir, profile,
+					model && model !== profileModel(agent, profile) ? { model } : undefined,
+				),
 			log: (line) => console.log(`[${agent.name}] ${line}`),
 		});
 	} catch (err) {
@@ -480,7 +501,12 @@ async function spawnContainer(
 			`conversation run failed (result ${o.result.length} chars, stderr ${(o.stderr || "").length} chars)`
 		: undefined;
 	if (!recordFinalOutcome(RUN_FAILURES_FILE, agent.name, out, describe)) {
-		console.log(`[${agent.name}] Run stopped on a usage limit (account ${out.account ?? "none"}); not counted as a failure`);
+		console.log(`[${agent.name}] Run stopped on a usage limit (account ${out.account ?? "none"}${out.fallbackModel ? `, also on the fallback model ${out.fallbackModel}` : ""}); not counted as a failure`);
+	} else if (out.fallbackModel) {
+		console.log(
+			`[${agent.name}] Quota stop on ${profileModel(agent, profile) || "the default model"}: this run went on the fallback model ${out.fallbackModel} ` +
+			`(account ${out.account ?? "none"}, ${out.isError ? "failed there" : "answered"}); the agent's own model is unchanged`,
+		);
 	}
 	return {
 		sessionId: out.sessionId,
@@ -518,6 +544,8 @@ export function parseRunOutput(stdout: string, exitCode: number | null, resumeId
 				limit = {
 					type: typeof parsed.limit_type === "string" ? parsed.limit_type : null,
 					resetsAt: typeof parsed.resets_at === "number" ? parsed.resets_at : null,
+					// A limit on one model ("You've hit your Fable limit"): cools that model only.
+					...(typeof parsed.limit_model === "string" && /^[a-z]+$/.test(parsed.limit_model) ? { model: parsed.limit_model } : {}),
 				};
 			} else if ("is_error" in parsed) {
 				limit = null;
@@ -541,6 +569,8 @@ export interface AttemptExtras {
 	replay?: boolean;
 	/** Extra container env; the caller has checked the names. */
 	env?: Record<string, string>;
+	/** This run only: the quota fallback model instead of the agent's or the profile's. */
+	model?: string;
 }
 
 export function spawnAttempt(
@@ -646,7 +676,7 @@ export function spawnAttempt(
 		}
 
 		// Model, effort, preloaded skills and open-run wait for this kind of run.
-		dockerArgs.push(...profileEnv(agent, profile));
+		dockerArgs.push(...profileEnv(agent, profile, extras?.model));
 
 		// Caller env for a replay: the name here, the value in docker's env.
 		for (const name of Object.keys(extras?.env ?? {})) dockerArgs.push("-e", name);
@@ -758,7 +788,7 @@ export function spawnAttempt(
 		// Account label and requested model only; never the token.
 		console.log(
 			`[${agent.name}] Starting container ${containerName}${resumeId ? " (resume)" : " (new)"} ` +
-			`account=${account ? account.label : "host-credentials"} model=${profileModel(agent, profile) || "default"}` +
+			`account=${account ? account.label : "host-credentials"} model=${extras?.model || profileModel(agent, profile) || "default"}` +
 			`${profile ? ` profile=${profile}` : ""}...`,
 		);
 
