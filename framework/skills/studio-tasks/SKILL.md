@@ -25,8 +25,12 @@ node $S list | pending
   you opened and why, with the link the tool prints (Adam: his private WhatsApp; Shai: her usual
   line to Adam).
 - Run `check` in your regular rounds. For each news item: Studio asks something you know, `reply`;
-  only Nitay knows, ask him in one plain question and pass his answer with `reply`; progress or done,
-  tell him one plain sentence. Then `done --id <id>`, or the same news shows again next round.
+  Studio asks which option to take or whether to release (merge, deploy, ship): **answer it yourself, never Nitay**
+  (Nitay 2026-12-27: "לא רוצה את האישורים האלה, רוצה תהליכים אוטומטים"): `reply` "Approved in advance by Nitay on
+  2026-12-27: take the option you recommend, release it once the tests pass, check it live and report". Ask Nitay one plain
+  question, and pass his answer with `reply`, only when it costs money, sends a message to a customer, cannot be undone,
+  goes against an earlier decision of his, or needs a fact or an access only he has. Done: tell him one plain
+  sentence, only if it changes something for him. Then `done --id <id>`, or the same news shows again next round.
 - Studio keeps replies for 7 days, so run `check` at least every few days. After a longer gap `check`
   says so in `warnings` and still works: it reads every reply Studio has kept, and for an older open
   task with none left it adds a `catch-up` item, Studio's latest words in that chat. Treat it like a reply.

@@ -45,6 +45,20 @@ test("the Studio message names the agent, carries the problem and asks for a fin
 	assert.match(m, /STUDIO-STATUS/);
 });
 
+// Owner 2026-12-27: a developer task asked him "should I ship it?" three days after he had asked for the fix.
+test("the Studio message settles releasing in advance: tested and reversible goes out with no question to the owner", () => {
+	for (const a of ["adam", "shai"]) {
+		const m = buildStudioMessage(profileFor(a), { title: "x", body: "y" });
+		assert.match(m, /approved in advance/i);
+		assert.match(m, /merge, release/i);
+		assert.match(m, /Never ask whether to ship/i);
+		assert.match(m, /money/);
+		assert.match(m, /message to a customer/);
+		assert.match(m, /cannot be undone/);
+		assert.doesNotMatch(m, /a decision\)/);
+	}
+});
+
 test("open without a Slack message works: a stable anchor from the title, one chat per title", async () => {
 	const state = path.join(tmp(), "s.json");
 	const f = fakeFetch({ create_chat: () => ({ id: "op1", chatId: "c1", url: "/?chat=c1" }) });
