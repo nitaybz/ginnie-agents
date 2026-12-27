@@ -24,9 +24,10 @@ export const DEFAULT_MCP_URL = "https://ginnie-dev.ayu-cirius.ts.net/mcp";
 export const NITAY_SLACK_ID = "U09TE8Y3S10"; // a bot post to a user id lands in that user's DM with the bot
 export const ADAM_SLACK_ID = "U0CB7AFPCJZ"; // Adam relays "for Nitay:" hand-off lines to Nitay's WhatsApp
 export const BASELINE_WINDOW_MS = 24 * 3600 * 1000;
-// Every Studio chat an agent opens runs on Opus 5.5 at high effort, never on whatever model was
+// Every Studio chat an agent opens runs on Opus at high effort, never on whatever model was
 // last picked in Studio (Nitay 2026-12-18: no agent opens a Studio chat on Fable).
-export const STUDIO_CHAT_MODEL = { engine: "claude", model: "claude-opus-5-5", effort: "high" };
+// Nitay 2026-12-27: always the newest Opus. Studio resolves "opus" to it when the chat opens.
+export const STUDIO_CHAT_MODEL = { engine: "claude", model: "opus", effort: "high" };
 // 2026-12-23: chats opened before that pin still ran on another model; when it ran out, every message to them came
 // back "blocked" and waited for the reset. Such a chat continues in a new one on the pinned model (continueChat),
 // at most this many times per task, so a broken answer can never start a chain of chats.
@@ -489,13 +490,13 @@ export async function checkBugs(profile, cfg, stateFile, { post = false, slackTo
 
 const seqOf = (key) => Number(/^m(\d+)$/.exec(String(key))?.[1] || 0);
 
-/** What get_chat says about a chat's model: { known, model, pinned }. A chat whose model Studio does not report is
+/** What get_chat says about a chat's model: { known, model, pinned }. Pinned = on an Opus, also an older one: it works and keeps its history. A chat whose model Studio does not report is
  *  never moved (unknown is not "wrong"), so a changed answer can never make every reply open a new chat. */
 export function modelOf(chat) {
 	const model = chat && typeof chat.model === "string" && chat.model.trim() ? chat.model.trim() : null;
 	// A chat on another engine (Codex) was put there on purpose: it is never moved to Claude.
 	if (!model || (chat.engine && chat.engine !== STUDIO_CHAT_MODEL.engine)) return { known: false, model, pinned: false };
-	return { known: true, model, pinned: model === STUDIO_CHAT_MODEL.model };
+	return { known: true, model, pinned: /^(claude-)?opus\b/i.test(model) };
 }
 
 /** Every turn on one read_chat_history page: { from, to, total, turns: [{ n, label, body }] }. */

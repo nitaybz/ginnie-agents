@@ -52,14 +52,14 @@ function fakeFetch({ models = {}, inbox = [], history = historyOf(TURNS) } = {})
 const task = (o = {}) => ({ id: "66cacd1bd744e800", title: "receipt sync fails", project: "ginnie-agents", chatId: "old-1", studioLink: "https://studio.example/?chat=old-1",
 	slack: { channel: "no-slack", ts: "x" }, status: "open", openedAt: "2026-12-18T08:00:00.000Z", lastSeenSeq: 100, pending: [], handled: [], ...o });
 
-test("a 'blocked' reply on a chat that is not on the pinned model continues the task in ONE new chat on Opus 5.5 high", async () => {
+test("a 'blocked' reply on a chat that is not on the pinned model continues the task in ONE new chat on the newest Opus high", async () => {
 	const file = tmpState({ bugs: [task()], inboxCursor: "cur-1" });
 	const inbox = [{ chatId: "old-1", sequence: 120, kind: "blocked", status: "blocked", text: BLOCKED, createdAt: Date.now() }];
 	const f = fakeFetch({ models: { "old-1": "sonnet" }, inbox });
 	const res = await core.checkBugs(PROFILE, cfg, file, {}, f);
 	const c = f.tools("create_chat");
 	assert.equal(c.length, 1);
-	assert.deepEqual([c[0].engine, c[0].model, c[0].effort], ["claude", "claude-opus-5-5", "high"]);
+	assert.deepEqual([c[0].engine, c[0].model, c[0].effort], ["claude", "opus", "high"]);
 	assert.equal(c[0].idempotencyKey, "adam-task-cont-66cacd1bd744e800-old-1");
 	assert.match(c[0].message, /replaces/);
 	assert.match(c[0].message, /the receipt sync fails/);
