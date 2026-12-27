@@ -354,6 +354,9 @@ describe("it never breaks a run", () => {
 	});
 });
 
+// What the model is told when a step is refused because its hook could not be asked (the wording changed in SDK 0.3.35x).
+const REFUSED = /doesn't want to take this action|hook could not check this call/;
+
 describe("the real entrypoint and Claude program", { concurrency: false }, () => {
 	/** Run B waits until run A acted, then takes one more step. What B's model was told at that step. */
 	async function pair(originA: string | undefined, originB: string | undefined, resumeB = false) {
@@ -452,7 +455,7 @@ describe("the real entrypoint and Claude program", { concurrency: false }, () =>
 	for (const inbox of [false, true]) {
 		test(`a step after background work runs and is recorded (${inbox ? "with" : "without"} a mid-run inbox)`, async () => {
 			const r = await afterBackground({ inbox });
-			assert.doesNotMatch(r.told, /doesn't want to take this action/);
+			assert.doesNotMatch(r.told, REFUSED);
 			assert.equal(r.ran, true);
 			assert.match(r.recorded, /"kind":"act"[^\n]*last-step-ran/);
 		});
@@ -461,7 +464,7 @@ describe("the real entrypoint and Claude program", { concurrency: false }, () =>
 	test("control: with the SDK's own hook callbacks that step is refused", async () => {
 		const r = await afterBackground({ inbox: false, change: (name, src) => name === "entrypoint.mjs" ? src.replace("...(activitySettings ? { settings: activitySettings } : {}),", "hooks: activity.hooks,") : src });
 		assert.equal(r.ran, false);
-		assert.match(r.told, /doesn't want to take this action/);
+		assert.match(r.told, REFUSED);
 	});
 
 	for (const [what, from, to] of [
@@ -480,7 +483,7 @@ describe("the real entrypoint and Claude program", { concurrency: false }, () =>
 				return src.replace(from, to);
 			} });
 			assert.equal(r.ran, true);
-			assert.doesNotMatch(r.told, /doesn't want to take this action/);
+			assert.doesNotMatch(r.told, REFUSED);
 			assert.ok(r.ms < 45_000, String(r.ms));
 		});
 	}
