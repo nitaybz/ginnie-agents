@@ -80,7 +80,7 @@ const recordId = (title, a) => createHash("sha256").update(`${a.channel}|${a.ts}
 export function configFrom(profile, credsFile) {
 	const creds = credsFile && existsSync(credsFile) ? JSON.parse(readFileSync(credsFile, "utf8")) : {};
 	const mcpUrl = creds.studio_mcp_url || core.DEFAULT_MCP_URL;
-	return { mcpUrl, token: creds.studio_mcp_token || null, origin: new URL(mcpUrl).origin, alertChannel: null, slackToken: null, handoffChannel: null };
+	return { mcpUrl, token: creds.studio_mcp_token || null, origin: core.uiOrigin(creds), alertChannel: null, slackToken: null, handoffChannel: null };
 }
 
 export async function openTask(profile, cfg, stateFile, { project, title, body, nitayText = null, slack = null }, fetchFn = fetch) {

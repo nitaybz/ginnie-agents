@@ -21,6 +21,17 @@ import { readFileSync, writeFileSync, renameSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 export const DEFAULT_MCP_URL = "https://ginnie-dev.ayu-cirius.ts.net/mcp";
+// The address people open Studio at (its own port, tailnet only). A chat link uses it, never the tools address: that one
+// may be inside the machine ("studio_mcp_url": "http://172.17.0.1:<port>/mcp"), and a link without the port does not open.
+export const DEFAULT_STUDIO_UI_ORIGIN = "https://ginnie-dev.ayu-cirius.ts.net:8443";
+// "studio_ui_origin" sets it. Without it, another Studio's public address keeps its own links, as before.
+export function uiOrigin(creds) {
+	const web = (v, protocols) => {
+		try { const u = new URL(v); return protocols.includes(u.protocol) ? u.origin : null; } catch { return null; }
+	};
+	const own = creds.studio_mcp_url && creds.studio_mcp_url !== DEFAULT_MCP_URL ? web(creds.studio_mcp_url, ["https:"]) : null;
+	return web(creds.studio_ui_origin, ["https:", "http:"]) || own || DEFAULT_STUDIO_UI_ORIGIN;
+}
 export const NITAY_SLACK_ID = "U09TE8Y3S10"; // a bot post to a user id lands in that user's DM with the bot
 export const ADAM_SLACK_ID = "U0CB7AFPCJZ"; // Adam relays "for Nitay:" hand-off lines to Nitay's WhatsApp
 export const BASELINE_WINDOW_MS = 24 * 3600 * 1000;
@@ -122,8 +133,34 @@ function parseRpc(text) {
 }
 
 let rpcId = 0;
+// Reads only: asking twice changes nothing. A write (create_chat, send_to_chat) may have arrived although the answer
+// was lost, so it is never sent again here. 29/12: the connection to Studio dropped for hours, one try in two or three.
+const READS = new Set(["search_chat_history", "read_chat_history", "read_inbox", "get_chat", "list_projects"]);
+const READ_RETRY_MS = [2000, 6000];
+// Studio can be busy for most of a minute. A read with no answer by then ends, and is not tried again: it would hang again.
+const READ_TIMEOUT_MS = 90_000;
+// "terminated": the answer started and was cut in the middle.
+const DROPPED_RE = /fetch failed|^terminated$|: HTTP 50[234]$/;
+let studioDown = false; // a read used up all its tries: the next ones get one try each, until one goes through
 export async function mcpCall(cfg, name, args, fetchFn = fetch) {
+	const read = READS.has(name);
+	const waits = read && !studioDown ? cfg.readRetryMs || READ_RETRY_MS : [];
+	for (let i = 0; ; i++) {
+		try {
+			const out = await mcpOnce(cfg, name, args, fetchFn, read ? cfg.readTimeoutMs || READ_TIMEOUT_MS : 0);
+			studioDown = false;
+			return out;
+		} catch (e) {
+			if (e.name === "TimeoutError") { studioDown = true; throw new Error(`Studio MCP ${name}: no answer in time`); }
+			if (!DROPPED_RE.test(e.message)) throw e;
+			if (i >= waits.length) { if (read) studioDown = true; throw e; }
+			await new Promise((r) => setTimeout(r, waits[i]));
+		}
+	}
+}
+async function mcpOnce(cfg, name, args, fetchFn, timeoutMs) {
 	const res = await fetchFn(cfg.mcpUrl, {
+		...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
 		method: "POST",
 		headers: {
 			Authorization: `Bearer ${cfg.token}`,
@@ -735,7 +772,7 @@ export async function runCli(profile, argv) {
 	const cfg = {
 		mcpUrl,
 		token: creds.studio_mcp_token || process.env.STUDIO_MCP_TOKEN,
-		origin: new URL(mcpUrl).origin,
+		origin: uiOrigin(creds),
 		alertChannel: creds.alert_slack_user || NITAY_SLACK_ID,
 		slackToken: creds.slack_bot_token || null,
 		handoffChannel: creds.handoff_channel || null,

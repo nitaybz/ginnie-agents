@@ -45,4 +45,6 @@ node $S list | pending
 Each agent has its own Studio access key, and only Nitay creates it (Studio, CLI token, 30 days).
 It goes in the agent's own `credentials.json` as `"studio_mcp_token": "<key>"` (on the server:
 `~/Projects/Ginnie Repos/ginnie-agents/agents/<agent>/credentials.json`). No restart needed.
+Optional, next to it: `"studio_mcp_url"`, Studio's address inside the machine (`STUDIO_MCP_PROXY_PORT` in `.env`);
+without it the tool uses the public address. `"studio_ui_origin"` is the address chat links open at, when it is not Ginnie's own. A read that drops on the way is tried 3 times by the tool; a write never is.
 No key: the tool exits 3; tell Nitay in one line that the Studio key is missing, then carry on.

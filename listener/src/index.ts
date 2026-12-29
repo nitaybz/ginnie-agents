@@ -30,6 +30,7 @@ import { isAudioMime, transcribeAudio } from "./transcribe";
 import { startButtonSweep } from "./button-sweep";
 import { FORM_CALLBACK, FormDrafts, FormStore, defaultFormStateFile, formAnswerers, handleFormInteraction, handleFormSubmit, isFormInteraction, replayPendingAnswers, type FormDeps } from "./agent-forms";
 import { startStudioBridge, DEFAULT_STUDIO_BRIDGE_PORT } from "./studio-bridge";
+import { readStudioMcpProxyConfig, startStudioMcpProxy } from "./studio-mcp-proxy";
 import { listenerConversationRuns } from "./conversation-runs";
 import { WHATSAPP_CURSORS_FILE, WHATSAPP_PENDING_FILE, WhatsAppTrigger, fetchMedia, mediaUrl, settleHanded, type WakeItem } from "./whatsapp-trigger";
 import { transcribeBuffer, transcribeDetailed, whisperReady } from "./transcribe";
@@ -841,6 +842,10 @@ function startSlackHeartbeat(agentName: string, receiver: SocketModeReceiver): v
 	} catch (err) {
 		console.error("[studio-bridge] failed to start:", err instanceof Error ? err.message : err);
 	}
+
+	// In-machine address for Studio's tools (docker host only), off unless STUDIO_MCP_PROXY_PORT is set.
+	const studioMcp = readStudioMcpProxyConfig(process.env, (line) => console.warn(`[studio-mcp-proxy] ${line}`));
+	if (studioMcp) startStudioMcpProxy(studioMcp).once("listening", () => console.log(`   Studio tools for agents on port ${studioMcp.port} (docker host only)`));
 
 	setInterval(() => { /* keep-alive */ }, 60_000);
 })();
