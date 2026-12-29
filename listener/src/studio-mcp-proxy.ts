@@ -55,8 +55,8 @@ export function readStudioMcpProxyConfig(env: Record<string, string | undefined>
 	const upstream = (env.STUDIO_MCP_UPSTREAM || "").trim() || DEFAULT_UPSTREAM;
 	let url: URL | null = null;
 	try { url = new URL(upstream); } catch { /* refused below */ }
-	if (!url || url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)) {
-		warn("STUDIO_MCP_UPSTREAM must be an http address on this machine (127.0.0.1); the in-machine Studio address is off");
+	if (!url || url.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.pathname !== MCP_PATH || url.search) {
+		warn("STUDIO_MCP_UPSTREAM must be http://127.0.0.1:<port>/mcp; the in-machine Studio address is off");
 		return null;
 	}
 	return { port, upstream };
@@ -78,14 +78,17 @@ export function startStudioMcpProxy(opts: StudioMcpProxyOptions): http.Server {
 		for (const name of PASS_HEADERS) if (req.headers[name] !== undefined) headers[name] = req.headers[name];
 		// A new connection per call: a kept one that Studio just closed would fail a write that cannot be sent again.
 		// No time limit either: Studio can be busy for many seconds, and the caller decides how long to wait.
+		let answered = false;
 		const up = http.request(upstream, { method: "POST", headers, agent: false }, (r) => {
+			answered = true;
 			const out = { ...r.headers };
 			for (const name of HOP_HEADERS) delete out[name];
 			res.writeHead(r.statusCode || 502, out);
 			r.on("error", () => res.destroy());
 			r.pipe(res);
 		});
-		up.on("error", () => refuse(502));
+		// Studio may answer (a refused key) before it read the whole request: the answer then decides, not the cut request.
+		up.on("error", () => { if (!answered) refuse(502); });
 		res.on("close", () => up.destroy());
 		req.pipe(up);
 	});

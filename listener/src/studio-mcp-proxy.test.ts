@@ -63,6 +63,9 @@ describe("readStudioMcpProxyConfig", () => {
 			{ STUDIO_MCP_PROXY_PORT: "18094", STUDIO_MCP_UPSTREAM: "https://studio.example/mcp" },
 			{ STUDIO_MCP_PROXY_PORT: "18094", STUDIO_MCP_UPSTREAM: "http://10.0.0.5:27633/mcp" },
 			{ STUDIO_MCP_PROXY_PORT: "18094", STUDIO_MCP_UPSTREAM: "not a url" },
+			{ STUDIO_MCP_PROXY_PORT: "18094", STUDIO_MCP_UPSTREAM: "http://127.0.0.1:27633" },
+			{ STUDIO_MCP_PROXY_PORT: "18094", STUDIO_MCP_UPSTREAM: "http://127.0.0.1:27633/api/mcp-bridge" },
+			{ STUDIO_MCP_PROXY_PORT: "18094", STUDIO_MCP_UPSTREAM: "http://127.0.0.1:27633/mcp?x=1" },
 		];
 		for (const env of bad) {
 			warns.length = 0;
@@ -120,6 +123,34 @@ describe("studio mcp proxy", () => {
 			});
 			assert.doesNotMatch(up, /101/);
 			assert.equal(studio.seen.length, 0);
+		} finally { proxy.close(); studio.srv.close(); }
+	});
+
+	test("Studio refusing before it read the whole request: the refusal still arrives whole", async () => {
+		// Answers at once and closes without reading, while the caller is still sending a large body.
+		const studio = net.createServer((s) => {
+			s.on("error", () => {});
+			s.once("data", () => {
+				s.pause();
+				s.write("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 19\r\nConnection: close\r\n\r\n{\"error\":");
+				setTimeout(() => { s.write("\"bad key\"}"); s.end(); }, 60);
+			});
+		});
+		await new Promise<void>((r) => studio.listen(0, "127.0.0.1", () => r()));
+		const proxy = startStudioMcpProxy({ port: 0, upstream: `http://127.0.0.1:${(studio.address() as AddressInfo).port}/mcp`, host: "127.0.0.1" });
+		try {
+			const r = await fetch(`http://127.0.0.1:${await listening(proxy)}/mcp`, { method: "POST", body: "x".repeat(8 * 1024 * 1024) });
+			assert.equal(r.status, 401);
+			assert.equal(await r.text(), '{"error":"bad key"}');
+		} finally { proxy.closeAllConnections(); proxy.close(); studio.close(); }
+	});
+
+	test("an answer Studio cuts in the middle reaches the caller as cut, not as complete", async () => {
+		const studio = await fakeStudio((_s, res) => { res.writeHead(200, { "Content-Length": "100" }); res.write("{"); setTimeout(() => res.destroy(), 20); });
+		const proxy = startStudioMcpProxy({ port: 0, upstream: studio.url, host: "127.0.0.1" });
+		try {
+			const r = await fetch(`http://127.0.0.1:${await listening(proxy)}/mcp`, { method: "POST", body: "{}" });
+			await assert.rejects(r.text());
 		} finally { proxy.close(); studio.srv.close(); }
 	});
 
